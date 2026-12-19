@@ -41,6 +41,38 @@ class AlertSourcePreferencesTest {
     }
 
     @Test
+    fun `applyDefaultForCurrencyIfUnset sets currency default and respects explicit override`() {
+        val prefs = context.getSharedPreferences("alert_src_curr_${System.nanoTime()}", Context.MODE_PRIVATE)
+        val alertPrefs = AlertSourcePreferences(prefs, defaultBankSmsEnabled = false)
+
+        alertPrefs.applyDefaultForCurrencyIfUnset("INR")
+        assertTrue(alertPrefs.bankSmsEnabled.value)
+        assertFalse(prefs.getBoolean(AlertSourcePreferences.KEY_BANK_SMS_EXPLICIT, false))
+
+        // Still unset explicitly, so changing currency updates default
+        alertPrefs.applyDefaultForCurrencyIfUnset("USD")
+        assertFalse(alertPrefs.bankSmsEnabled.value)
+
+        alertPrefs.applyDefaultForCurrencyIfUnset("AED")
+        assertTrue(alertPrefs.bankSmsEnabled.value)
+
+        // Explicit toggle locks the user's preference against future currency defaults
+        alertPrefs.setBankSmsEnabled(false)
+        assertFalse(alertPrefs.bankSmsEnabled.value)
+        assertTrue(prefs.getBoolean(AlertSourcePreferences.KEY_BANK_SMS_EXPLICIT, false))
+
+        alertPrefs.applyDefaultForCurrencyIfUnset("INR")
+        assertFalse(alertPrefs.bankSmsEnabled.value)
+
+        // Local erase clears explicit flag so currency defaults apply again
+        alertPrefs.resetForLocalErase()
+        assertFalse(prefs.getBoolean(AlertSourcePreferences.KEY_BANK_SMS_EXPLICIT, false))
+
+        alertPrefs.applyDefaultForCurrencyIfUnset("ZAR")
+        assertTrue(alertPrefs.bankSmsEnabled.value)
+    }
+
+    @Test
     fun `model download and alert notifications preserve lockscreen privacy`() {
         val notification = AlertNotificationHelper.buildModelDownloadProgressNotification(
             context = context,

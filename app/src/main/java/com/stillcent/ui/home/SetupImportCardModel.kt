@@ -97,7 +97,7 @@ internal fun setupImportCardModel(
             state.status == SetupImportStatus.PERMISSION_NEEDED
         return SetupImportCardModel(
             eyebrow = "FINISHING SAFELY",
-            title = "Finishing SMS processing",
+            title = "Finishing alert processing",
             body = if (permissionNeeded) {
                 "SMS access is off. The final import commit has crossed its " +
                     "persistence boundary and is finishing; verified results " +
@@ -241,8 +241,8 @@ internal fun setupImportCardModel(
             else -> "SMS ACCESS NEEDED"
         },
         title = when {
-            isCancelling -> "Stopping SMS processing"
-            isFinishing -> "Finishing SMS processing"
+            isCancelling -> "Stopping alert processing"
+            isFinishing -> "Finishing alert processing"
             else -> "Restore SMS access"
         },
         body = when {
@@ -314,8 +314,8 @@ internal fun setupImportCardModel(
             else -> "LOCAL PROCESSING"
         },
         title = when {
-            isCancelling -> "Stopping SMS processing"
-            isFinishing -> "Finishing SMS processing"
+            isCancelling -> "Stopping alert processing"
+            isFinishing -> "Finishing alert processing"
             else -> "Checking eligible alerts"
         },
         body = when {
@@ -366,7 +366,7 @@ internal fun setupImportCardModel(
         eyebrow = when (smsProcessingMode) {
             SmsProcessingMode.INSTANT -> "READY FOR THE NEXT ALERT"
             SmsProcessingMode.DAILY_PROMPT -> "READY · DAILY SYNC PROMPT ON"
-            SmsProcessingMode.MANUAL -> "READY · AUTOMATIC SMS PROCESSING OFF"
+            SmsProcessingMode.MANUAL -> "READY · AUTOMATIC ALERT PROCESSING OFF"
         },
         title = when (state.emptyReason) {
             SetupEmptyReason.EMPTY_INBOX ->
@@ -397,7 +397,7 @@ internal fun setupImportCardModel(
                 SmsProcessingMode.MANUAL -> append(
                     " StillCent will not process new alerts " +
                         "automatically. Run a manual scan or turn automatic " +
-                        "SMS processing on."
+                        "alert processing on."
                 )
             }
         },
@@ -422,7 +422,7 @@ internal fun setupImportCardModel(
         )
         isFinishing -> SetupImportCardModel(
             eyebrow = "FINISHING SAFELY",
-            title = "Finishing SMS processing",
+            title = "Finishing alert processing",
             body =
                 "A save that already crossed the persistence boundary is " +
                     "finishing. Completed saves remain on this device.",
@@ -435,7 +435,7 @@ internal fun setupImportCardModel(
                 SetupPauseReason.INTERRUPTED ->
                     "Setup stopped before it finished"
                 SetupPauseReason.USER_REQUESTED ->
-                    "SMS processing stopped"
+                    "Alert processing stopped"
                 SetupPauseReason.AUTOMATIC_UPDATES_DISABLED ->
                     "Automatic setup work is paused"
                 else -> "Setup is paused"

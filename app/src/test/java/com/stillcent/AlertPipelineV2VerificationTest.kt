@@ -1,10 +1,9 @@
 package com.stillcent
 
 import android.content.Context
-import android.content.pm.PackageManager
-import androidx.core.content.ContextCompat
 import com.stillcent.data.model.Transaction
 import com.stillcent.data.model.TransactionType
+import com.stillcent.data.repository.CurrencyScaleRegistry
 import com.stillcent.pipeline.AlertSourcePreferences
 import com.stillcent.setup.FakeSharedPreferences
 import com.stillcent.ui.home.CashFlowHeatmapMath
@@ -17,8 +16,6 @@ import com.stillcent.ui.transactions.formatReceiptChannelLabel
 import com.stillcent.ui.transactions.parseManualAmountMinorUnits
 import io.mockk.every
 import io.mockk.mockk
-import io.mockk.mockkStatic
-import io.mockk.unmockkStatic
 import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -29,14 +26,12 @@ import org.junit.Test
 class AlertPipelineV2VerificationTest {
 
     @Test
-    fun `global mode defaults bankSmsEnabled by locale and preserves existing SMS on upgrade`() {
+    fun `global mode defaults bankSmsEnabled by locale currency without legacy override`() {
         val originalLocale = Locale.getDefault()
-        mockkStatic(ContextCompat::class)
         try {
             val prefsStore = FakeSharedPreferences()
             val ctx = mockk<Context>()
             every { ctx.getSharedPreferences(any(), any()) } returns prefsStore.preferences
-            every { ContextCompat.checkSelfPermission(any(), any()) } returns PackageManager.PERMISSION_DENIED
 
             Locale.setDefault(Locale.US)
             assertFalse(AlertSourcePreferences(ctx).bankSmsEnabled.value)
@@ -45,31 +40,51 @@ class AlertPipelineV2VerificationTest {
             Locale.setDefault(inLocale)
             assertTrue(AlertSourcePreferences(ctx).bankSmsEnabled.value)
 
-            // Upgrade with existing onboarding completed preserves SMS even outside India
+            val aeLocale = Locale.Builder().setLanguage("ar").setRegion("AE").build()
+            Locale.setDefault(aeLocale)
+            assertTrue(AlertSourcePreferences(ctx).bankSmsEnabled.value)
+
+            // Onboarding completed without explicit toggle does not force SMS ON for USD
             Locale.setDefault(Locale.US)
             prefsStore.values[AlertSourcePreferences.KEY_ONBOARDING_COMPLETED] = true
-            assertTrue(AlertSourcePreferences(ctx).bankSmsEnabled.value)
+            assertFalse(AlertSourcePreferences(ctx).bankSmsEnabled.value)
         } finally {
-            unmockkStatic(ContextCompat::class)
             Locale.setDefault(originalLocale)
         }
     }
 
     @Test
-    fun `alert source preferences default app notifications on while SMS is off globally`() {
+    fun `alert source preferences apply currency defaults and preserve explicit override`() {
+        val fake = FakeSharedPreferences()
         val prefs = AlertSourcePreferences.createForTesting(
-            preferences = FakeSharedPreferences().preferences,
+            preferences = fake.preferences,
             defaultBankSmsEnabled = false
         )
         assertFalse(prefs.bankSmsEnabled.value)
         assertTrue(prefs.appNotificationsEnabled.value)
 
+        CurrencyScaleRegistry.smsHeavyCurrencies.forEach { code ->
+            prefs.applyDefaultForCurrencyIfUnset(code)
+            assertTrue("Expected $code to default bankSmsEnabled ON", prefs.bankSmsEnabled.value)
+        }
+
+        listOf("USD", "EUR", "GBP", "CAD", "AUD", "JPY", "SGD").forEach { code ->
+            prefs.applyDefaultForCurrencyIfUnset(code)
+            assertFalse("Expected $code to default bankSmsEnabled OFF", prefs.bankSmsEnabled.value)
+        }
+
+        // Explicit toggle ON persists even when currency changes to a global currency
         prefs.setBankSmsEnabled(true)
         assertTrue(prefs.bankSmsEnabled.value)
+        prefs.applyDefaultForCurrencyIfUnset("USD")
+        assertTrue(prefs.bankSmsEnabled.value)
 
+        // Reset clears both preference and explicit override flag
         prefs.resetForLocalErase()
         assertFalse(prefs.bankSmsEnabled.value)
         assertTrue(prefs.appNotificationsEnabled.value)
+        prefs.applyDefaultForCurrencyIfUnset("AED")
+        assertTrue(prefs.bankSmsEnabled.value)
     }
 
     @Test

@@ -1,11 +1,10 @@
 package com.stillcent.pipeline
 
-import android.Manifest
 import android.content.Context
 import android.content.SharedPreferences
-import android.content.pm.PackageManager
-import androidx.core.content.ContextCompat
+import com.stillcent.data.repository.CurrencyScaleRegistry
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.util.Currency
 import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -26,7 +25,7 @@ class AlertSourcePreferences internal constructor(
     @Inject
     constructor(@ApplicationContext context: Context) : this(
         preferences = context.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE),
-        defaultBankSmsEnabled = computeDefaultBankSmsEnabled(context)
+        defaultBankSmsEnabled = computeDefaultBankSmsEnabled()
     )
 
     private val _bankSmsEnabled = MutableStateFlow(loadBankSmsEnabled())
@@ -49,9 +48,21 @@ class AlertSourcePreferences internal constructor(
         check(
             preferences.edit()
                 .putBoolean(KEY_BANK_SMS_ENABLED, enabled)
+                .putBoolean(KEY_BANK_SMS_EXPLICIT, true)
                 .commit()
         ) { "Could not persist Bank SMS preference." }
         _bankSmsEnabled.value = enabled
+    }
+
+    fun applyDefaultForCurrencyIfUnset(currencyCode: String) {
+        if (preferences.getBoolean(KEY_BANK_SMS_EXPLICIT, false)) return
+        val defaultEnabled = CurrencyScaleRegistry.isSmsHeavyCurrency(currencyCode)
+        check(
+            preferences.edit()
+                .putBoolean(KEY_BANK_SMS_ENABLED, defaultEnabled)
+                .commit()
+        ) { "Could not persist default Bank SMS preference." }
+        _bankSmsEnabled.value = defaultEnabled
     }
 
     fun setAppNotificationsEnabled(enabled: Boolean) {
@@ -110,6 +121,7 @@ class AlertSourcePreferences internal constructor(
     fun resetForLocalErase() {
         preferences.edit()
             .remove(KEY_BANK_SMS_ENABLED)
+            .remove(KEY_BANK_SMS_EXPLICIT)
             .remove(KEY_APP_NOTIFICATIONS_ENABLED)
             .remove(KEY_SENSITIVE_REDACTION_COUNT)
             .remove(KEY_INITIAL_NOTIFICATION_HARVEST_DONE)
@@ -132,6 +144,7 @@ class AlertSourcePreferences internal constructor(
     companion object {
         const val PREFERENCES_NAME = ".app_settings"
         const val KEY_BANK_SMS_ENABLED = "bank_sms_enabled"
+        const val KEY_BANK_SMS_EXPLICIT = "bank_sms_explicitly_set"
         const val KEY_APP_NOTIFICATIONS_ENABLED = "app_notifications_enabled"
         const val KEY_SENSITIVE_REDACTION_COUNT = "sensitive_notification_redaction_count"
         const val KEY_DELETION_EPOCH = "local_financial_deletion_epoch"
@@ -139,21 +152,10 @@ class AlertSourcePreferences internal constructor(
         const val KEY_ONBOARDING_COMPLETED = "onboarding_completed"
         const val KEY_INITIAL_NOTIFICATION_HARVEST_DONE = "initial_notification_harvest_done"
 
-        internal fun computeDefaultBankSmsEnabled(context: Context): Boolean {
-            val prefs = context.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
-            // Preserve existing SMS behavior on upgrade for already-onboarded users or
-            // users who already granted SMS permissions.
-            val legacyOnboarded = prefs.getBoolean(KEY_ONBOARDING_COMPLETED, false)
-            val hasSmsPerm = ContextCompat.checkSelfPermission(
-                context,
-                Manifest.permission.READ_SMS
-            ) == PackageManager.PERMISSION_GRANTED &&
-                ContextCompat.checkSelfPermission(
-                    context,
-                    Manifest.permission.RECEIVE_SMS
-                ) == PackageManager.PERMISSION_GRANTED
-            if (legacyOnboarded || hasSmsPerm) return true
-            return Locale.getDefault().country.equals("IN", ignoreCase = true)
+        internal fun computeDefaultBankSmsEnabled(locale: Locale = Locale.getDefault()): Boolean {
+            val currencyCode = runCatching { Currency.getInstance(locale).currencyCode }.getOrNull()
+                ?: return false
+            return CurrencyScaleRegistry.isSmsHeavyCurrency(currencyCode)
         }
 
         fun createForTesting(
