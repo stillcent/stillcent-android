@@ -250,7 +250,7 @@ fun UnifiedGroundedEditorContent(
             ) {
                 Text(
                     text = if (isEdit) {
-                        "Select a field below and tap words in the source SMS to update this saved transaction."
+                        "Select a field below and tap words in the source alert to update this saved transaction."
                     } else {
                         "Why review: ${draft.reasonSummary?.ifBlank { "Needs confirmation before saving." } ?: "Needs confirmation before saving."}"
                     },
@@ -361,7 +361,7 @@ fun UnifiedGroundedEditorContent(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "2 · TAP WORDS IN SOURCE SMS",
+                        text = "2 · TAP WORDS IN SOURCE ALERT",
                         color = colors.inkMuted,
                         style = AppTypography.eyebrow
                     )
@@ -385,7 +385,7 @@ fun UnifiedGroundedEditorContent(
                 ) {
                     if (draft.tokens.isEmpty()) {
                         Text(
-                            text = "No source SMS body attached. Use manual entry below.",
+                            text = "No source alert body attached. Use manual entry below.",
                             color = colors.inkMuted,
                             style = AppTypography.monoBody,
                             modifier = Modifier.padding(14.dp)

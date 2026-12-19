@@ -266,7 +266,7 @@ class SetupImportCardPresentationTest {
             ),
             isCancelling = true
         )
-        assertEquals("Stopping SMS processing", stopping.title)
+        assertEquals("Stopping alert processing", stopping.title)
         assertEquals(null, stopping.primaryAction)
         assertTrue(stopping.showProgress)
         assertTrue(stopping.body.contains("Completed saves remain"))
@@ -282,7 +282,7 @@ class SetupImportCardPresentationTest {
             ),
             isFinishing = true
         )
-        assertEquals("Finishing SMS processing", finishingProcessing.title)
+        assertEquals("Finishing alert processing", finishingProcessing.title)
         assertEquals(null, finishingProcessing.primaryAction)
         assertTrue(finishingProcessing.showProgress)
         assertTrue(finishingProcessing.body.contains("completion boundary"))
@@ -301,7 +301,7 @@ class SetupImportCardPresentationTest {
             )
         ).forEach { state ->
             val card = setupImportCardModel(state = state, isFinishing = true)
-            assertEquals("Finishing SMS processing", card.title)
+            assertEquals("Finishing alert processing", card.title)
             assertEquals(null, card.primaryAction)
             assertTrue(card.showProgress)
         }
@@ -368,7 +368,7 @@ class SetupImportCardPresentationTest {
                 modelPrepared = true
             )
         )
-        assertEquals("SMS processing stopped", userPaused.title)
+        assertEquals("Alert processing stopped", userPaused.title)
         assertEquals(SetupCardAction.RESUME, userPaused.primaryAction)
         assertEquals("Resume SMS import", userPaused.primaryLabel)
         assertTrue(userPaused.body.contains("Completed saves remain"))
@@ -394,7 +394,7 @@ class SetupImportCardPresentationTest {
             ),
             isFinishing = true
         )
-        assertEquals("Finishing SMS processing", interruptedFinishing.title)
+        assertEquals("Finishing alert processing", interruptedFinishing.title)
         assertEquals(null, interruptedFinishing.primaryAction)
 
         val interrupted = setupImportCardModel(
@@ -436,7 +436,7 @@ class SetupImportCardPresentationTest {
             state = SetupImportState(status = SetupImportStatus.PERMISSION_NEEDED, modelPrepared = true),
             isCancelling = true
         )
-        assertEquals("Stopping SMS processing", permissionStopping.title)
+        assertEquals("Stopping alert processing", permissionStopping.title)
         assertEquals(null, permissionStopping.primaryAction)
         assertTrue(permissionStopping.body.contains("completed saves remain"))
 
@@ -444,7 +444,7 @@ class SetupImportCardPresentationTest {
             state = SetupImportState(status = SetupImportStatus.PERMISSION_NEEDED, modelPrepared = true),
             isFinishing = true
         )
-        assertEquals("Finishing SMS processing", permissionFinishing.title)
+        assertEquals("Finishing alert processing", permissionFinishing.title)
         assertEquals(null, permissionFinishing.primaryAction)
         assertTrue(permissionFinishing.body.contains("persistence boundary"))
 
@@ -575,7 +575,7 @@ class SetupImportCardPresentationTest {
             smsProcessingMode = SmsProcessingMode.DAILY_PROMPT
         )
         assertEquals("READY · DAILY SYNC PROMPT ON", dailyCard.eyebrow)
-        assertFalse(dailyCard.eyebrow.contains("AUTOMATIC SMS PROCESSING OFF"))
+        assertFalse(dailyCard.eyebrow.contains("AUTOMATIC ALERT PROCESSING OFF"))
         assertTrue(dailyCard.body.contains("daily sync time"))
 
         val dailyEmptyMessage = selectedPeriodEmptyMessage(

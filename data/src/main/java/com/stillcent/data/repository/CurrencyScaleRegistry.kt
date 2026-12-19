@@ -39,5 +39,15 @@ object CurrencyScaleRegistry {
 
     val supportedCodes: List<String> = scales.keys.sorted()
 
+    val smsHeavyCurrencies: Set<String> = setOf(
+        "INR", "AED", "SAR", "ZAR", "PHP", "IDR", "MYR", "THB", "VND", "TRY", "KRW"
+    )
+
     fun scale(currency: String): Int? = scales[currency.uppercase()]
+
+    fun isSmsHeavyCurrency(currency: String): Boolean =
+        currency.uppercase() in smsHeavyCurrencies
+
+    fun isIndianCurrency(currency: String): Boolean =
+        currency.uppercase() == "INR"
 }

@@ -1,6 +1,7 @@
 package com.stillcent.ui.onboarding
 
 import androidx.lifecycle.ViewModel
+import com.stillcent.data.repository.CurrencyScaleRegistry
 import com.stillcent.data.repository.ProcessingConfigurationRepository
 import com.stillcent.notifications.NotificationListenerHealth
 import com.stillcent.pipeline.AlertSourcePreferences
@@ -36,7 +37,13 @@ data class OnboardingUiState(
     val appNotificationsEnabled: Boolean = true,
     val notificationAccessGranted: Boolean = false,
     val bankSmsEnabled: Boolean = true
-)
+) {
+    val isSmsHeavyCurrency: Boolean
+        get() = CurrencyScaleRegistry.isSmsHeavyCurrency(selectedPrimaryCurrency)
+
+    val isIndianCurrency: Boolean
+        get() = CurrencyScaleRegistry.isIndianCurrency(selectedPrimaryCurrency)
+}
 
 @HiltViewModel
 class OnboardingViewModel private constructor(
@@ -127,17 +134,25 @@ class OnboardingViewModel private constructor(
     }
 
     fun confirmPrimaryCurrency() {
-        processingConfiguration.confirmPrimaryCurrency(_state.value.selectedPrimaryCurrency)
-        _state.value = _state.value.copy(
-            step = OnboardingStep.PERMISSIONS,
-            primaryCurrencyConfirmed = true
-        )
-        val current = _state.value
-        val ready = if (current.bankSmsEnabled) {
+        val selected = _state.value.selectedPrimaryCurrency
+        processingConfiguration.confirmPrimaryCurrency(selected)
+        alertSourcePreferences?.applyDefaultForCurrencyIfUnset(selected)
+        val bankSms = alertSourcePreferences?.bankSmsEnabled?.value
+            ?: CurrencyScaleRegistry.isSmsHeavyCurrency(selected)
+        val notifGranted = notificationListenerHealth?.isPermissionGranted()
+            ?: _state.value.notificationAccessGranted
+        val ready = if (bankSms) {
             smsRepository.hasPermissions()
         } else {
-            current.notificationAccessGranted
+            notifGranted
         }
+        _state.value = _state.value.copy(
+            step = OnboardingStep.PERMISSIONS,
+            primaryCurrencyConfirmed = true,
+            bankSmsEnabled = bankSms,
+            notificationAccessGranted = notifGranted,
+            hasPermissions = ready
+        )
         if (ready) unlockAppShell()
     }
 

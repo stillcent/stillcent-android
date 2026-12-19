@@ -677,7 +677,7 @@ fun HomeScreen(
                     "StillCent first checks 7 days of SMS locally. If no " +
                         "eligible alert is found, it widens to 30 and then 90 days. " +
                         "Only eligible candidates reach the on-device model. A saved " +
-                        "transaction keeps its encrypted source SMS and sender; " +
+                        "transaction keeps its encrypted source alert and sender; " +
                         "rejected messages are removed after processing. You can stop " +
                         "a history import or recent batch safely: an already-started " +
                         "save finishes, completed transactions remain, and unfinished " +
@@ -856,7 +856,7 @@ fun HomeNeedsReviewStrip(
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = "Tap words in source SMS to ground fields",
+                        text = "Tap words in source alert to ground fields",
                         color = colors.inkMuted,
                         style = MaterialTheme.typography.labelSmall.copy(
                             fontFamily = MaterialTheme.typography.bodySmall.fontFamily
@@ -1600,7 +1600,7 @@ internal fun selectedPeriodEmptyMessage(
                 SmsProcessingMode.DAILY_PROMPT ->
                     "No eligible transaction history was found. StillCent will prompt you daily when new eligible alerts arrive, or you can tap Sync on Home."
                 SmsProcessingMode.MANUAL ->
-                    "No eligible transaction history was found. StillCent will not process new alerts automatically; scan manually or turn automatic SMS processing on."
+                    "No eligible transaction history was found. StillCent will not process new alerts automatically; scan manually or turn automatic alert processing on."
             }
         SetupImportStatus.READY ->
             "No saved spending transactions in this period."

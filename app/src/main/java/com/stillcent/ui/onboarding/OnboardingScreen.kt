@@ -67,6 +67,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.stillcent.data.repository.CurrencyScaleRegistry
 import com.stillcent.data.repository.ProcessingConfigurationRepository
 import com.stillcent.ui.theme.AppTypography
 import com.stillcent.ui.theme.DirectionBRadii
@@ -165,6 +166,7 @@ fun OnboardingScreen(
                         context = context,
                         deniedCount = state.deniedCount
                     ),
+                    selectedPrimaryCurrency = state.selectedPrimaryCurrency,
                     appNotificationsEnabled = state.appNotificationsEnabled,
                     notificationAccessGranted = state.notificationAccessGranted,
                     bankSmsEnabled = state.bankSmsEnabled,
@@ -217,7 +219,7 @@ internal fun CalmIntroduction(onContinue: () -> Unit) {
         )
         Spacer(Modifier.height(12.dp))
         Text(
-            text = "StillCent reads eligible bank and payment SMS on this device, explains what it found, and keeps saved transaction evidence encrypted locally.",
+            text = "StillCent reads payment alerts like app notifications or bank SMS right on this device, explains what it found, and keeps saved transaction evidence encrypted locally.",
             color = colors.inkMuted,
             style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 22.sp),
             textAlign = TextAlign.Center
@@ -353,6 +355,7 @@ internal fun SmsPermissionStep(
     permanentlyDenied: Boolean,
     onRequestPermission: () -> Unit,
     onOpenSettings: () -> Unit,
+    selectedPrimaryCurrency: String = "INR",
     appNotificationsEnabled: Boolean = true,
     notificationAccessGranted: Boolean = false,
     bankSmsEnabled: Boolean = true,
@@ -362,6 +365,9 @@ internal fun SmsPermissionStep(
     onContinue: () -> Unit = {}
 ) {
     val colors = StillCentTheme.colors
+    val isSmsHeavyCurrency = CurrencyScaleRegistry.isSmsHeavyCurrency(selectedPrimaryCurrency)
+    val isIndianCurrency = CurrencyScaleRegistry.isIndianCurrency(selectedPrimaryCurrency)
+    val showSmsPermissionCta = isSmsHeavyCurrency && bankSmsEnabled
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -394,7 +400,7 @@ internal fun SmsPermissionStep(
         )
         Spacer(Modifier.height(10.dp))
         Text(
-            text = if (bankSmsEnabled) {
+            text = if (isSmsHeavyCurrency) {
                 "Choose alert capture channels"
             } else {
                 "Enable App Notifications"
@@ -405,7 +411,7 @@ internal fun SmsPermissionStep(
         )
         Spacer(Modifier.height(10.dp))
         Text(
-            text = "StillCent captures alerts locally from wallets, banks, and payment apps. Personal chats, OTPs, and promos are dropped before AI runs.",
+            text = "StillCent captures payment alerts locally from wallets, banks, and payment apps. Personal chats, OTPs, and promos are dropped before AI runs.",
             color = colors.inkMuted,
             style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 21.sp),
             textAlign = TextAlign.Center
@@ -433,15 +439,21 @@ internal fun SmsPermissionStep(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "App Notifications (Global)",
+                            text = if (isIndianCurrency) {
+                                "Bank & UPI Notifications"
+                            } else {
+                                "Banking & Wallet Notifications"
+                            },
                             color = colors.inkPrimary,
                             style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold)
                         )
                         Text(
                             text = if (notificationAccessGranted) {
                                 "Notification access granted"
+                            } else if (isIndianCurrency) {
+                                "Works with GPay, PhonePe, Paytm, CRED, HDFC & banking apps"
                             } else {
-                                "Works with Google Wallet, Revolut, Monzo, GPay, Chase & email alerts"
+                                "Works with Google Wallet, Revolut, Monzo, Chase, banking & wallet apps"
                             },
                             color = if (notificationAccessGranted) colors.green else colors.inkMuted,
                             style = MaterialTheme.typography.bodySmall
@@ -463,67 +475,73 @@ internal fun SmsPermissionStep(
             }
         }
 
-        Spacer(Modifier.height(10.dp))
+        if (isSmsHeavyCurrency) {
+            Spacer(Modifier.height(10.dp))
 
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            color = colors.surface,
-            shape = RoundedCornerShape(DirectionBRadii.card),
-            border = BorderStroke(DirectionBRadii.hairline, colors.rule),
-            tonalElevation = 0.dp,
-            shadowElevation = 0.dp
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                color = colors.surface,
+                shape = RoundedCornerShape(DirectionBRadii.card),
+                border = BorderStroke(DirectionBRadii.hairline, colors.rule),
+                tonalElevation = 0.dp,
+                shadowElevation = 0.dp
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Bank SMS (Optional)",
-                            color = colors.inkPrimary,
-                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold)
-                        )
-                        Text(
-                            text = if (bankSmsEnabled) {
-                                "Recommended in India for bank & card SMS capture"
-                            } else {
-                                "Off — SMS permission is not required"
-                            },
-                            color = colors.inkMuted,
-                            style = MaterialTheme.typography.bodySmall
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Bank SMS (Optional)",
+                                color = colors.inkPrimary,
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold)
+                            )
+                            Text(
+                                text = if (bankSmsEnabled) {
+                                    if (isIndianCurrency) {
+                                        "Recommended in India for bank, UPI & card SMS capture"
+                                    } else {
+                                        "Recommended for ${selectedPrimaryCurrency.uppercase()} bank & card SMS capture"
+                                    }
+                                } else {
+                                    "Off — SMS permission is not required"
+                                },
+                                color = colors.inkMuted,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                        androidx.compose.material3.Switch(
+                            checked = bankSmsEnabled,
+                            onCheckedChange = onToggleBankSms,
+                            modifier = Modifier.testTag("onboarding-bank-sms-switch")
                         )
                     }
-                    androidx.compose.material3.Switch(
-                        checked = bankSmsEnabled,
-                        onCheckedChange = onToggleBankSms,
-                        modifier = Modifier.testTag("onboarding-bank-sms-switch")
-                    )
-                }
-                if (!bankSmsEnabled && deniedCount == 0) {
-                    Text(
-                        text = "The app shell opens immediately; SMS access stays off unless you enable it.",
-                        color = colors.inkMuted,
-                        style = MaterialTheme.typography.bodySmall.copy(lineHeight = 18.sp)
-                    )
-                } else if (deniedCount > 0 && bankSmsEnabled) {
-                    Text(
-                        text = "Nothing was downloaded. Grant SMS access or turn Bank SMS off to continue.",
-                        color = colors.inkMuted,
-                        style = MaterialTheme.typography.bodySmall.copy(lineHeight = 18.sp)
-                    )
+                    if (!bankSmsEnabled && deniedCount == 0) {
+                        Text(
+                            text = "The app shell opens immediately; SMS access stays off unless you enable it.",
+                            color = colors.inkMuted,
+                            style = MaterialTheme.typography.bodySmall.copy(lineHeight = 18.sp)
+                        )
+                    } else if (deniedCount > 0 && bankSmsEnabled) {
+                        Text(
+                            text = "Nothing was downloaded. Grant SMS access or turn Bank SMS off to continue.",
+                            color = colors.inkMuted,
+                            style = MaterialTheme.typography.bodySmall.copy(lineHeight = 18.sp)
+                        )
+                    }
                 }
             }
         }
         Spacer(Modifier.height(18.dp))
 
-        if (bankSmsEnabled) {
+        if (showSmsPermissionCta) {
             if (permanentlyDenied) {
                 OnboardingPrimaryButton(
                     label = "Open app settings",
@@ -571,6 +589,18 @@ internal fun SmsPermissionStep(
                 onClick = onContinue,
                 modifier = Modifier.testTag("onboarding-continue-no-sms-button")
             )
+            if (!isSmsHeavyCurrency) {
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    text = "Get bank alerts over SMS too? You can enable Bank SMS anytime in Settings.",
+                    color = colors.inkMuted,
+                    style = MaterialTheme.typography.bodySmall.copy(lineHeight = 18.sp),
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("onboarding-global-bank-sms-note")
+                )
+            }
         }
     }
 }

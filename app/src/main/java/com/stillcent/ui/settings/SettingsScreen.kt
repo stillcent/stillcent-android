@@ -222,7 +222,7 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
             },
             text = {
                 Text(
-                    text = "This permanently deletes transactions, accounts, retained source SMS " +
+                    text = "This permanently deletes transactions, accounts, retained source alert " +
                         "evidence, and setup/import progress from StillCent. Your " +
                         "downloaded on-device AI model stays on this device.",
                     style = MaterialTheme.typography.bodySmall
@@ -808,7 +808,7 @@ private fun SmsAndPermissionsGroup(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Bank SMS Alerts (Optional)",
+                        text = "Bank SMS Alerts",
                         color = colors.inkPrimary,
                         style = MaterialTheme.typography.bodyMedium.copy(
                             fontSize = 13.sp,
@@ -847,7 +847,7 @@ private fun SmsAndPermissionsGroup(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "SMS processing",
+                    text = "Alert processing",
                     color = colors.inkPrimary,
                     style = MaterialTheme.typography.bodyMedium.copy(
                         fontSize = 13.sp,
@@ -866,7 +866,7 @@ private fun SmsAndPermissionsGroup(
             Text(
                 text = when (state.smsProcessingMode) {
                     SmsProcessingMode.MANUAL ->
-                        "Incoming SMS alerts wait quietly until you tap Sync on Home."
+                        "Incoming alerts wait quietly until you tap Sync on Home."
                     SmsProcessingMode.DAILY_PROMPT ->
                         "Incoming alerts wait for one daily notification when eligible messages are ready. Tap Sync Now to process locally in the background."
                     SmsProcessingMode.INSTANT ->
@@ -1489,7 +1489,7 @@ private fun DataAndPrivacyGroup(
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Text(
-                text = "Saved transactions keep the original SMS sender and full message body locally as evidence inside the encrypted database.",
+                text = "Saved transactions keep the original alert sender and full message body locally as evidence inside the encrypted database.",
                 color = colors.inkPrimary,
                 style = MaterialTheme.typography.bodySmall.copy(lineHeight = 18.sp)
             )
@@ -1630,7 +1630,7 @@ internal fun SlmProcessingCard(
         )
         SettingSwitchRow(
             title = "Use GBNF grammar",
-            description = "Constrains output to valid transaction JSON. Changes apply to the next SMS.",
+            description = "Constrains output to valid transaction JSON. Changes apply to the next alert.",
             checked = gbnfGrammarEnabled,
             enabled = true,
             onCheckedChange = onGbnfGrammarChange
@@ -1644,7 +1644,7 @@ internal fun SlmProcessingCard(
         }
         SettingSwitchRow(
             title = "Strict span coordinate check",
-            description = "Require exact model offset indices in SMS. When off, extracted evidence text is verified verbatim.",
+            description = "Require exact model offset indices in the alert. When off, extracted evidence text is verified verbatim.",
             checked = strictSpanCoordinates,
             enabled = true,
             onCheckedChange = onStrictSpanCoordinatesChange

@@ -1,6 +1,8 @@
 package com.stillcent.ui.onboarding
 
 import com.stillcent.data.repository.ProcessingConfigurationRepository
+import com.stillcent.notifications.NotificationListenerHealth
+import com.stillcent.pipeline.AlertSourcePreferences
 import com.stillcent.setup.FakeSharedPreferences
 import com.stillcent.setup.SetupImportStatus
 import com.stillcent.setup.SetupImportStore
@@ -107,6 +109,63 @@ class OnboardingViewModelTest {
         assertFalse(fake.values[SetupImportStore.KEY_ONBOARDING_COMPLETED] as Boolean)
         assertTrue(store.isLocalFinancialErasePending())
         verify(exactly = 0) { scheduler.reconcileSchedule(any()) }
+    }
+
+    @Test
+    fun `confirmPrimaryCurrency applies currency-driven bankSmsEnabled default and preserves explicit override`() {
+        val repository = mockk<SmsRepository>()
+        every { repository.hasPermissions() } returns false
+        val fakeSetup = FakeSharedPreferences()
+        val store = SetupImportStore(fakeSetup.preferences, hasSmsPermissions = false)
+        val configuration = mockk<ProcessingConfigurationRepository>(relaxed = true)
+        every { configuration.confirmedPrimaryCurrency() } returns null
+        val scheduler = mockk<DailySyncPromptScheduler>(relaxed = true)
+        val alertPrefs = AlertSourcePreferences.createForTesting(
+            preferences = FakeSharedPreferences().preferences,
+            defaultBankSmsEnabled = true
+        )
+        val notifHealth = mockk<NotificationListenerHealth>()
+        every { notifHealth.isPermissionGranted() } returns false
+
+        val viewModel = OnboardingViewModel(
+            smsRepository = repository,
+            setupImportStore = store,
+            processingConfiguration = configuration,
+            dailySyncPromptScheduler = scheduler,
+            alertSourcePreferences = alertPrefs,
+            notificationListenerHealth = notifHealth
+        )
+
+        // Confirming USD turns Bank SMS OFF automatically
+        viewModel.selectPrimaryCurrency("USD")
+        viewModel.confirmPrimaryCurrency()
+        assertEquals(OnboardingStep.PERMISSIONS, viewModel.state.value.step)
+        assertFalse(viewModel.state.value.bankSmsEnabled)
+        assertFalse(viewModel.state.value.isSmsHeavyCurrency)
+        assertFalse(viewModel.state.value.isIndianCurrency)
+        assertFalse(alertPrefs.bankSmsEnabled.value)
+
+        // Confirming AED (SMS-heavy, non-Indian) turns Bank SMS ON automatically while unset explicitly
+        viewModel.selectPrimaryCurrency("AED")
+        viewModel.confirmPrimaryCurrency()
+        assertTrue(viewModel.state.value.bankSmsEnabled)
+        assertTrue(viewModel.state.value.isSmsHeavyCurrency)
+        assertFalse(viewModel.state.value.isIndianCurrency)
+        assertTrue(alertPrefs.bankSmsEnabled.value)
+
+        // Explicit toggle OFF is preserved even if currency is later confirmed as INR
+        viewModel.setBankSmsEnabled(false)
+        assertFalse(viewModel.state.value.bankSmsEnabled)
+        viewModel.selectPrimaryCurrency("INR")
+        viewModel.confirmPrimaryCurrency()
+        assertTrue(viewModel.state.value.isSmsHeavyCurrency)
+        assertTrue(viewModel.state.value.isIndianCurrency)
+        assertFalse(viewModel.state.value.bankSmsEnabled)
+        assertFalse(alertPrefs.bankSmsEnabled.value)
+
+        // Global / Bank-SMS-off user can continue immediately without SMS permission
+        viewModel.continueFromPermissions()
+        assertEquals(OnboardingStep.COMPLETED, viewModel.state.value.step)
     }
 
     @Test
