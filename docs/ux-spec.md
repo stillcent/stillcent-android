@@ -1,8 +1,6 @@
 # StillCent — Rams Counterbalance UX & UI Design Specification
 
-> **Canonical Cross-Platform Blueprint** for `stillcent-android` (Jetpack Compose) and `stillcent-ios` (SwiftUI).  
-> **Interactive Behavioral Reference:** `docs/design/direction-b-ux-prototype.html` (open in browser or inspect directly — every screen, interaction, state transition, and visual proportion in the HTML prototype is the approved behavioral target).  
-> **Brand Mark SVG:** `docs/design/brand-b-rams-counterbalance.svg`
+> **Canonical Cross-Platform Blueprint** for `stillcent-android` (Jetpack Compose) and `stillcent-ios` (SwiftUI).
 
 ---
 
@@ -14,7 +12,7 @@
   - **Signal Vermilion** = Outflow intensity, Needs Review / attention, Amount grounded highlight, destructive actions.
   - **Ledger Green** = Inflow intensity, positive net, Account grounded highlight, healthy / verified states.
   - **Warm Amber** = Direction grounded highlight (`debited` / `credited` / `Sent` / `Spent`).
-- **True Cross-Platform Parity with Honest OS Forks:** Same 3 tabs, same tokens, same Cash-Flow Heatmap, same Vertical Timeline, same 4-field Tap-Word Grounded Editor for Review & Edit, same Settings hierarchy. Differences exist *only* where OS capabilities genuinely differ (Android SMS permissions + `llama.cpp` live token stream vs. iOS Shortcuts automation + Apple Foundation Models stage transitions).
+- **True Cross-Platform Parity with Honest OS Forks:** Same 3 tabs, same tokens, same Cash-Flow Heatmap, same Vertical Timeline, same 4-field Tap-Word Grounded Editor for Review & Edit, same currency-aware onboarding & Settings hierarchy. Differences exist *only* where OS capabilities genuinely differ (Android Notification Access + optional Bank SMS + `llama.cpp` live token stream vs. iOS Shortcuts automation for Apple Pay / App Notifications / optional Bank SMS + Apple Foundation Models stage transitions).
 - **Theme Default:** **Follow System** (`Auto`), with an explicit in-app `Auto / Light / Dark` override in Settings.
 
 ---
@@ -59,7 +57,7 @@
 
 ## 3. Information Architecture (3 Tabs — Full Parity)
 
-Retire Android's standalone `Insights` tab (`Screen.Insights` / `InsightsScreen`). Both Android and iOS standardize on **3 tabs**:
+Both Android and iOS standardize on **3 tabs**:
 
 | Tab | Android / iOS Role | Active Indicator |
 | :--- | :--- | :--- |
@@ -118,7 +116,7 @@ Retire Android's standalone `Insights` tab (`Screen.Insights` / `InsightsScreen`
 
 1. **Ordering (Locked):** **Monotonic Newest-First** — days ordered newest-first (`TODAY` → `YESTERDAY` → older) AND entries within each day ordered newest-first (`18:42` → `08:51`). Scrolling downward always moves continuously backward in time; freshly captured transactions appear at the very top of `TODAY`.
 2. **Sticky Top Chrome (Unified Parity):**
-   - Header: `Transactions` + eyebrow `CHRONOLOGICAL TIMELINE`, plus Search icon button and platform action (`Sync` on Android, `+ Import` on iOS). Expanding Search replaces the header inline with a crisp search bar (`Merchant, amount, account…`).
+   - Header: `Transactions` + eyebrow `CHRONOLOGICAL TIMELINE`, plus Search icon button, manual entry action (`Add Transaction`), and platform sync/import action (`Sync` on Android, `+ Import` on iOS). Expanding Search replaces the header inline with a crisp search bar (`Counterparty, amount, account…`).
    - Horizontal filter strip: Direction pills (`All`, `Out`, `In`) `|` Account pills (`All Accounts`, each owned account e.g. `HDFC ··4821`, plus `Unassigned` if any exist). Active pills use inverted `inkPrimary` fill + `canvas` text.
 3. **Pinned Active Sections Above Timeline (Only when non-empty):**
    - **Single Deduplicated Live Processing Row** (see §4.4).
@@ -134,7 +132,7 @@ Retire Android's standalone `Insights` tab (`Screen.Insights` / `InsightsScreen`
      - Hero card (Direction eyebrow, large tabular mono amount, Merchant).
      - Metadata card (`Account`, `Timestamp`, `Extraction / Audit`).
      - **Separate Local Evidence Card** (retained locally for saved transactions on both platforms):
-       - **Android:** Header `SOURCE SMS · LOCAL EVIDENCE`, inner top bar `from <sender>`, monospace full raw SMS body.
+       - **Android:** Header `SOURCE ALERT · LOCAL EVIDENCE` (or `LINKED SOURCES (N) · LOCAL EVIDENCE` when merged across channels), inner provenance bar, monospace full raw alert body.
        - **iOS:** Header `SOURCE ALERT · LOCAL EVIDENCE`, monospace full forwarded alert body (`InboxAlert.rawBody`), showing `from <sender>` *only* if `sender` is non-empty.
      - **`Delete Transaction`** button (destructive vermilion, with confirmation dialog).
 
@@ -146,14 +144,14 @@ One reusable UI component powers **both** resolving `Needs Review` alerts **and*
 
 1. **Context Banner:**
    - In **Review mode:** `"Why review: <reason>"`.
-   - In **Edit mode:** `"Select a field below and tap words in the source SMS / alert to update this saved transaction."`
+   - In **Edit mode:** `"Select a field below and tap words in the source alert to update this saved transaction."`
 2. **Step 1 — 2×2 Field Selector Switches:**
-   - **`Merchant`** (`inkPrimary` highlight, **multi-word** toggleable)
+   - **`Counterparty`** (`inkPrimary` highlight, **multi-word** toggleable)
    - **`Amount`** (`vermilion` highlight, **multi-word** toggleable — e.g. `INR` + `1,450.00` or `Rs.` + `640.00`, sorted by token index and parsed cleanly to exact minor units)
    - **`Direction`** (`amber` highlight, word-grounded — tapping words like `debited` / `Spent` / `Sent` / `credited` / `received` auto-infers Debit/Credit — **plus** an explicit `Debit | Credit` segmented switch shown whenever `Direction` is active so ambiguous or wording-free alerts are always solvable!)
    - **`Account`** (`green` highlight, **multi-word** toggleable — e.g. `HDFC` + `Bank` + `A/c` + `*4821` or `ICICI` + `Card` + `XX9012`, sorted by token index with owned account matching/creation)
-3. **Step 2 — Tap-Word Source Evidence Box:**
-   - Source SMS / Alert rendered as tappable monospace word chips inside a `surface` frame (`ruleStrong` border). Tapping a word assigns it to the currently selected field and highlights it in that field's semantic color (automatically unassigning it from any previous field).
+3. **Step 2 — Tap-Word Source Evidence Box (`2 · TAP WORDS IN SOURCE ALERT`):**
+   - Source alert rendered as tappable monospace word chips inside a `surface` frame (`ruleStrong` border). Tapping a word assigns it to the currently selected field and highlights it in that field's semantic color (automatically unassigning it from any previous field).
 4. **Optional Manual Fallback (Collapsed Disclosure):**
    - Subtle expandable `"Type custom value / Pick saved account"` section beneath the token box for edge cases where a merchant code is cryptic (e.g. `RAZORPAY*BLRTK` → `Blue Tokai`), the user wants to switch to a different owned account, or no source body is attached. Keeps box-tapping as the effortless 95% default.
 5. **Footer Actions:**
@@ -177,45 +175,59 @@ Replaces the previous Android redundancy where `TransactionsScreen` could render
 
 ---
 
-### 4.5 Settings Screen (Grounded Android & iOS Parity)
+### 4.5 Onboarding & Currency-Aware Bank SMS
 
-Plain `Settings` title (no buzzword subtitles) grouped cleanly into 6 sections matching real codebase functionality:
-
-1. **Currency & Appearance (Shared):**
-   - Primary currency picker + explicit two-step `Confirm <CODE>` / `Confirmed <CODE>` button (with immutable-snapshot explanation).
-   - `Appearance` 3-way segmented control: `Auto` (Follow System) · `Light` · `Dark`.
-2. **SMS & Permissions (Android) / Shortcuts Ingestion (iOS):**
-   - *Android:* `Automatic SMS processing` switch + 3 real permission health rows (`Read messages`, `Receive new alerts`, `Background progress notifications`) showing `Allowed` (green) vs `Needs attention` (vermilion) with inline recovery buttons (`Restore SMS access` / `Allow notifications` / `App settings`) only when needed.
-   - *iOS:* `Automation Setup` navigation link, `ShortcutsLink` / Open Shortcuts, and `Retry Saved Alerts`.
-3. **On-Device AI:**
-   - *Android:* Active selected model (`Qwen3-0.6B Q8_0`, etc.), live status (`Ready` / `Downloaded` / `Downloading` / `Not prepared`), download progress panel, and Recommended Model Upgrade section when applicable.
-   - *iOS:* `Apple Foundation Models` availability status + `Strict span coordinate check` switch.
-4. **Data & Privacy:**
-   - Accurate plain-English copy: saved transactions retain original SMS/alert sender & body locally inside the encrypted database as audit evidence; rejected non-transactions are erased into body-free tombstones; no cloud sync.
-   - *(iOS)* `How your data is handled` & `Show Onboarding Again`.
-   - Destructive **`Erase all local financial data`** button (`vermilion` text & border on `vermilionSoft` fill), safely disabled while model/import work runs.
-5. **Advanced Diagnostics (Collapsed Accordion by Default):**
-   - *Android:* `Use GBNF grammar` switch, `Strict span coordinate check` switch, `Device Hardware` (`RAM`, `GPU`, `CPU` features, `Storage`), and `Llama Engine` (`Status`, artifact info, `Load / Unload`).
-   - *iOS:* `Local Inbox Diagnostics` counts (`Waiting`, `Needs review`, `Imported`, `Rejected safely`, `Duplicates`).
-6. **About:** App name, version, and local-first summary.
+- **Welcome Copy (Explicit Payment Alerts):** Clearly explains what "payment alerts" means on each platform (*"payment alerts like app notifications or bank SMS"* on Android; *"payment alerts like Apple Pay taps, app notifications, or bank SMS"* on iOS).
+- **Currency-Driven Bank SMS Defaults (Shared Across Android & iOS):**
+  - **11 SMS-heavy currencies** (`INR`, `AED`, `SAR`, `ZAR`, `PHP`, `IDR`, `MYR`, `THB`, `VND`, `TRY`, `KRW`) default **Bank SMS** `ON` and display both App Notifications (plus Apple Pay on iOS) and Bank SMS during onboarding.
+  - **22 global push/wallet-first currencies** (`USD`, `EUR`, `GBP`, `CAD`, `AUD`, `NZD`, `CHF`, `SEK`, `NOK`, `DKK`, `PLN`, `CZK`, `HUF`, `RON`, `JPY`, `HKD`, `SGD`, `TWD`, `ILS`, `BRL`, `MXN`, `CNY`) default **Bank SMS** `OFF`, hide the Bank SMS card and SMS permission prompts during onboarding, and display a plain, non-clickable note: *"Get bank alerts over SMS too? You can enable Bank SMS anytime in Settings."*
+  - **Currency-Aware Notification Copy:** `"Bank & UPI Notifications"` appears only for `INR`; all other currencies use `"Banking & Wallet Notifications"`.
 
 ---
 
-## 5. Phased Implementation Plan (Android + iOS)
+### 4.6 Settings Screen (Grounded Android & iOS Parity)
 
-Execute phase by phase, verifying builds and tests after every phase:
+Plain `Settings` title (no buzzword subtitles) grouped cleanly into 7 sections matching real codebase functionality:
+
+1. **Accounts (Shared):**
+   - Manage, rename, or remove confirmed owned accounts.
+2. **Currency & Appearance (Shared):**
+   - Primary currency picker + explicit two-step `Confirm <CODE>` / `Confirmed <CODE>` button (with immutable-snapshot explanation). Changing currency later never overrides an explicit user Bank SMS toggle.
+   - `Appearance` 3-way segmented control: `Auto` (Follow System) · `Light` · `Dark`.
+3. **Alert Capture & Permissions (Android) / Automations & Sync (iOS):**
+   - *Android:*
+     - `App Notifications` switch + `Allow Notification Access` / `Reconnect Alert Listener` + `Monitored Apps` + Android 15/16 sensitive-redaction counter (when `> 0`).
+     - Always-visible `Bank SMS Alerts` switch for all currencies (SMS permission rows and restore actions remain hidden while OFF).
+     - `Alert processing` 3-way segmented control (`Manual` · `Daily` · `Instant`) with configurable `Daily prompt time` chip when `Daily` is selected.
+     - Permission health rows (`Read messages` and `Receive new alerts` only when Bank SMS is ON; `Background progress notifications`; `Daily sync notifications` when Daily mode is active) with inline recovery buttons only when needed.
+   - *iOS:* `Automation Setup` navigation link, always-visible `Bank SMS Alerts` switch (hides Bank SMS shortcut setup and ignores incoming `.sms` Shortcut alerts when OFF), `ShortcutsLink` / Open Shortcuts, and `Retry Saved Alerts`.
+4. **On-Device AI:**
+   - *Android:* Active selected model (`Qwen3-0.6B Q4_K_M` starter, or upgraded tier such as `Qwen3-1.7B` / `Gemma 4 E2B`), live status (`Ready` / `Downloaded` / `Downloading` / `Not prepared`), download progress panel, and Recommended Model Upgrade section when applicable.
+   - *iOS:* `Apple Foundation Models` availability status + `Strict span coordinate check` switch.
+5. **Data & Privacy:**
+   - Accurate plain-English copy: saved transactions retain original alert sender & body locally inside the encrypted database as audit evidence; rejected non-transactions are erased into body-free tombstones; no cloud sync.
+   - *(iOS)* `How your data is handled` & `Show Onboarding Again`.
+   - Destructive **`Erase all local financial data`** button (`vermilion` text & border on `vermilionSoft` fill), safely disabled while model/import work runs.
+6. **Advanced Diagnostics (Collapsed Accordion by Default):**
+   - *Android:* `Use GBNF grammar` switch, `Strict span coordinate check` switch, `Device Hardware` (`RAM`, `GPU`, `CPU` features, `Storage`), and `Llama Engine` (`Status`, artifact info, `Load / Unload`).
+   - *iOS:* `Local Inbox Diagnostics` counts (`Waiting`, `Needs review`, `Imported`, `Rejected safely`, `Duplicates`).
+7. **About:** App name, version, and local-first summary.
+
+---
+
+## 5. Implementation Milestones (Completed)
+
+All 5 Rams Counterbalance phases plus `stillcent.alert-pipeline/2` and currency-aware Bank SMS defaults are live across Android and iOS:
 
 - **Phase 1 — Rams Counterbalance Theme & Tokens Foundation**
-  - Android: Update `ui/theme/{Color,Theme,Type,AppTypography}.kt`, add `Auto / Light / Dark` appearance preference store, add Rams Counterbalance vector logo composable.
-  - iOS: Add `Shared/Theme/` Rams Counterbalance token system (`Color`, `Typography`, `Surface` modifiers) + `Auto / Light / Dark` `@AppStorage` preference + Rams Counterbalance SwiftUI `Shape`/vector mark.
+  - Android: `ui/theme/{Color,Theme,Type,AppTypography}.kt`, `AppearancePreferences` (`Auto / Light / Dark`), `RamsCounterbalanceMark`.
+  - iOS: `Shared/Theme/` Rams Counterbalance token system (`Color`, `Typography`, `Surface` modifiers), `Auto / Light / Dark` `@AppStorage` preference, Rams Counterbalance vector mark.
 - **Phase 2 — 3-Tab Shell & Root Deduplicated Live Engine Inspector**
-  - Android: Remove `Screen.Insights` from bottom tabs (`StillCentRoot.kt`, `Screen.kt`), lift unified `LiveEngineInspectorSheet` to `StillCentRoot`, deduplicate `processingOperations` against live telemetry in `TransactionsViewModel`/`TransactionsScreen`, and replace Home's stacked banners with the single compact active strip.
-  - iOS: Style `MainTabView` to the 3-tab bar with review badge, lift unified processing inspector sheet to `AppRootView`, and align Home's compact active strip + Transactions' single live row.
+  - Android: 3-tab shell (`Home`, `Transactions`, `Settings`), root `LiveEngineInspectorSheet` in `StillCentRoot`, deduplicated live telemetry in `TransactionsViewModel`/`TransactionsScreen`, compact active strip on Home.
+  - iOS: 3-tab `MainTabView` with review badge, root processing inspector sheet in `AppRootView`, Home compact active strip + Transactions single live row.
 - **Phase 3 — Home & Cash-Flow Heatmap + Monthly Statement Sheet**
-  - Android & iOS: Build the shared-math Cash-Flow Heatmap (`Out | In | Net` defaulting to `Out`, P28/P58/P84 percentile bucketing, clean month-column breaks with vertical hairlines, tap-a-day coupling, tap-a-month Monthly Statement Sheet, and Jump-to-Day navigation into Transactions with disabled button state on empty days).
+  - Android & iOS: Shared-math Cash-Flow Heatmap (`Out | In | Net` defaulting to `Out`, P28/P58/P84 percentile bucketing, multi-currency selector, clean month-column breaks with vertical hairlines, tap-a-day coupling, tap-a-month Monthly Statement Sheet, and Jump-to-Day navigation into Transactions).
 - **Phase 4 — Vertical Timeline Ledger & Unified 4-Field Grounded Editor**
-  - Android & iOS: Build the Monotonic Newest-First day-bounded Vertical Timeline with overlapping `HH:MM` nodes + unified Search/Direction/Account filter bar + Verified Ledger Receipt (separate Local Evidence card).
-  - Android & iOS: Reskin 4-field tap-word Grounded Review (`Merchant`, `Amount`, `Direction` + fallback switch, `Account`) to Rams Counterbalance and wire **Edit Transaction** on both platforms to reuse the exact same Grounded Word-Selection Editor (plus collapsible manual fallback).
-- **Phase 5 — Settings Redesign, Onboarding Alignment & End-to-End Verification**
-  - Android & iOS: Restyle `SettingsScreen.kt` and `SettingsView.swift` into the 6 clean Rams Counterbalance groups (preserving every real control & safety boundary).
-  - Run full Android unit + Compose UI tests (`./gradlew testDebugUnitTest` + visual verification on emulator) and iOS test suite (`./scripts/test.sh` where macOS/Xcode is available, plus strict Swift compilation/parity audit).
+  - Android & iOS: Monotonic Newest-First day-bounded Vertical Timeline with overlapping `HH:MM` nodes, unified Search/Direction/Account filter bar, Manual Entry, Verified Ledger Receipt (`SOURCE ALERT · LOCAL EVIDENCE` / `LINKED SOURCES`), and unified 4-field tap-word Grounded Editor (`Counterparty`, `Amount`, `Direction` + fallback switch, `Account`) for Review & Edit.
+- **Phase 5 — Settings Redesign, Multi-Channel Capture & Currency-Aware Bank SMS**
+  - Android & iOS: 7-group Rams Counterbalance Settings, multi-channel App Notifications + optional Bank SMS (`stillcent.alert-pipeline/2`), 3-mode Alert processing (`Manual | Daily | Instant`), currency-aware Bank SMS smart defaults (11 SMS-heavy vs 22 global currencies), and always-visible Settings Bank SMS toggle.

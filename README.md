@@ -9,8 +9,9 @@
 [![Database](https://img.shields.io/badge/Database-SQLCipher_Room_AES--256-005C8A?style=flat-square&logo=sqlite&logoColor=white)](https://www.zetetic.net/sqlcipher/)
 
 StillCent is a **privacy-first, on-device financial tracker** for Android
-that turns transactional bank, card, and UPI SMS alerts into an encrypted local
-ledger, interactive Cash-Flow Heatmap, and Monthly Statement—with **zero cloud
+that turns payment alerts—such as app notifications from wallets, banks, and
+payment apps, or optional bank SMS—plus manual entries into an encrypted local
+ledger, interactive Cash-Flow Heatmap, and Monthly Statement, with **zero cloud
 inference, zero analytics trackers, and zero financial data leaving the device**.
 
 The published APK targets **64-bit Android 8.0+ (API 26+)** (`arm64-v8a` for
@@ -28,41 +29,60 @@ supported.
 - **[stillcent-android](https://github.com/stillcent/stillcent-android)** —
   Android app (Kotlin, Jetpack Compose, Room + SQLCipher, `llama.cpp` JNI).
 - **[stillcent-intelligence](https://github.com/stillcent/stillcent-intelligence)** —
-  Canonical SMS processing contracts (`stillcent.alert-pipeline/2`), golden
+  Canonical alert processing contracts (`stillcent.alert-pipeline/2`), golden
   prefilter vectors, prompt/grammar artifacts, and model evaluation.
 - **[stillcent-ios](https://github.com/stillcent/stillcent-ios)** —
-  Sibling iOS client sharing the same SMS processing contracts.
+  Sibling iOS client sharing the same alert processing contracts.
+- **[stillcent-web](https://github.com/stillcent/stillcent-web)** —
+  Website and setup documentation for StillCent Android and iOS.
 
 ## Key Capabilities
 
-- **Consolidated On-Device SMS Pipeline (`stillcent.alert-pipeline/2`)**:
-  Deterministic `SmsPrefilter` (`sms-prefilter/1`) drops obvious
+- **Multi-Channel Capture & Currency-Aware Bank SMS**:
+  Captures payment alerts locally from **App Notifications**
+  (`FinancialNotificationListenerService` for wallets, banks, payment apps, and
+  banking email notifications), **optional Bank SMS**, and **Manual Entry**.
+  Confirming a primary currency during onboarding sets a smart default for Bank
+  SMS: **ON** for 11 SMS-heavy currencies (`INR`, `AED`, `SAR`, `ZAR`, `PHP`,
+  `IDR`, `MYR`, `THB`, `VND`, `TRY`, `KRW`)—with INR-only **Bank & UPI
+  Notifications** vs global **Banking & Wallet Notifications**—and **OFF**
+  (hidden during onboarding with a plain Settings note) for 22 global
+  push/wallet-first currencies. A **Bank SMS Alerts** toggle is always available
+  in **Settings → Alert Capture & Permissions**, and explicit user toggles are
+  never overridden by later currency changes.
+- **Consolidated On-Device Alert Pipeline (`stillcent.alert-pipeline/2`)**:
+  Deterministic `SmsPrefilter` (`stillcent.alert-prefilter/2`) drops obvious
   non-transactional alerts (OTPs, promos, collect/mandate requests, telecom,
   brokerage summaries) pre-SLM as body-free `tombstoned_excluded` records.
   Eligible alerts run through advisory structural analysis and a single direct,
   non-thinking local SLM pass (`NonThinkingOutputGuard`), followed by strict
-  Unicode-scalar grounding, exact minor-unit currency normalization, account
-  resolution, and a 5-minute duplicate check (`300_000` ms).
+  Unicode-scalar grounding, exact minor-unit currency normalization across 33
+  supported currencies, account resolution, 4-signal cross-source deduplication
+  (`CrossSourceMerger`), and a 5-minute same-source duplicate window (`300_000` ms).
 - **Rams Counterbalance 3-Tab UX**: Paper Light & Carbon Dark
   themes (`Auto / Light / Dark`), tabular monospace amounts (`tnum`), Home
-  Cash-Flow Heatmap (`Out | In | Net` with P28/P58/P84 percentile bucketing and
-  Monthly Statement sheet), Monotonic Newest-First Vertical Timeline Ledger with
-  Verified Ledger Receipt, and a single reusable 4-Field Tap-Word Grounded
-  Editor (multi-word toggleable Merchant, Amount, and Account; word-grounded
-  Direction with explicit `Debit | Credit` switch) for both Review and Edit.
+  Cash-Flow Heatmap (`Out | In | Net` with P28/P58/P84 percentile bucketing,
+  multi-currency selector, and Monthly Statement sheet), Monotonic Newest-First
+  Vertical Timeline Ledger with Verified Ledger Receipt (including linked
+  multi-source evidence), Manual Entry sheet, and a single reusable 4-Field
+  Tap-Word Grounded Editor (multi-word toggleable Counterparty, Amount, and
+  Account; word-grounded Direction with explicit `Debit | Credit` switch) for
+  both Review and Edit.
 - **Automatic Persistence & Grounded Review**: Complete, clear posted
   transactions persist atomically to `Transactions`; valid `none` alerts settle
   as body-free `tombstoned_none`; ambiguous, unresolved, duplicate, or invalid
   extractions enter `Review` with immutable source text, multi-word tap-to-ground
   chips, and revision-bound local feedback.
-- **Encrypted Local Storage**: Room (v8) backed by **SQLCipher (AES-256)** with
-  an Android Keystore-wrapped database key that fails closed if Keystore is
-  unavailable, `android:allowBackup="false"`, and a confirmed full-erase control
-  in Settings (preserving downloaded GGUF models).
-- **Opt-In Background Intake & Manual Sync**: Automatic SMS processing is off by
-  default. When enabled, incoming broadcasts are admitted to an encrypted outbox
-  and scheduled in WorkManager using only opaque candidate keys. Manual recent
-  and historical inbox scans remain available from Home.
+- **Encrypted Local Storage**: Room (**v10**, migrations `v1–v10`) backed by
+  **SQLCipher (AES-256)** with an Android Keystore-wrapped database key that
+  fails closed if Keystore is unavailable, `android:allowBackup="false"`, and a
+  confirmed full-erase control in Settings (preserving downloaded GGUF models).
+- **3-Mode Alert Processing & Manual Sync**: Alert processing supports
+  **Manual** (default), **Daily** (scheduled daily sync prompt notification,
+  default 21:00), and **Instant** modes in Settings. When Instant mode is
+  enabled, incoming alerts are admitted to an encrypted outbox and scheduled in
+  WorkManager using only opaque candidate keys. Manual recent and historical
+  scans remain available from Home.
 - **Hardware-Tuned Local Inference**: `llama.cpp` JNI with Arm KleidiAI
   acceleration (`arm64-v8a`), dynamic KV cache precision (`F16` on FP16-capable
   CPUs, `Q8_0` fallback), auto thread sizing, and SHA-256-keyed static prefix
@@ -72,12 +92,13 @@ supported.
 
 ```text
 stillcent-android/
-├── :app        Jetpack Compose Rams Counterbalance UI, 3-tab shell (Home/Transactions/Settings), Review, Live Inspector
-├── :pipeline   Consolidated SMS coordinator, SmsPrefilter, StructuralSmsAnalyzer, validator, WorkManager
-├── :inference  Process-wide SlmRuntimeCoordinator, llama.cpp C++/JNI engine, model downloader
-├── :data       SQLCipher Room v8 database, migrations (v1–v8), DAOs, repositories, Review store
-├── :sms        SMS BroadcastReceiver and Android Telephony inbox reader
-└── :hardware   RAM/CPU/storage capability profiler and SLM tier selector
+├── :app            Jetpack Compose Rams Counterbalance UI, 3-tab shell (Home/Transactions/Settings), Review, Manual Entry, Live Inspector
+├── :pipeline       Consolidated alert coordinator, SmsPrefilter, StructuralSmsAnalyzer, validator, AlertSourcePreferences, WorkManager
+├── :notifications  FinancialNotificationListenerService, MonitoredAppsRepository, payload extraction, update debouncing
+├── :inference      Process-wide SlmRuntimeCoordinator, llama.cpp C++/JNI engine, model downloader
+├── :data           SQLCipher Room v10 database, migrations (v1–v10), DAOs, repositories, CrossSourceMerger, CurrencyScaleRegistry, Review store
+├── :sms            SMS BroadcastReceiver and Android Telephony inbox reader
+└── :hardware       RAM/CPU/storage capability profiler and SLM tier selector
 ```
 
 See [docs/architecture.md](docs/architecture.md) for the full pipeline dataflow,
@@ -87,9 +108,9 @@ contract verification, and concurrency/privacy invariants.
 
 Every tier executes the same **direct non-thinking JSON extraction** path
 enforced by `NonThinkingOutputGuard`. Initial onboarding prepares the compact
-starter model (`Qwen3-0.6B Q8_0`, ~0.7 GB) after explicit confirmation; devices
-with higher RAM and ARMv8.2-A `i8mm` + `dotprod` CPU support can upgrade to a
-larger tier from Home or Settings.
+starter model (`Qwen3-0.6B Q4_K_M`, ~385 MB) after explicit confirmation;
+devices with higher RAM and ARMv8.2-A `i8mm` + `dotprod` CPU support can
+upgrade to a larger tier from Home or Settings.
 
 | Tier ID | Model | Quant | Approx. Size | Min RAM | CPU Requirement | Role |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -97,8 +118,9 @@ larger tier from Home or Settings.
 | `gemma4-e2b-q4_k_m` | Gemma 4 E2B | `Q4_K_M` | ~3.1 GB | 6.0 GB | ARMv8.2-A (`i8mm` + `dotprod`) | Balanced mid-high |
 | `qwen3-1.7b-q8_0` | Qwen3-1.7B | `Q8_0` | ~1.9 GB | 4.0 GB | ARMv8.2-A (`i8mm` + `dotprod`) | High-quality mid-range |
 | `qwen3-1.7b-q4_k_m` | Qwen3-1.7B | `Q4_K_M` | ~1.1 GB | 3.5 GB | ARMv8.2-A (`i8mm` + `dotprod`) | Balanced mid-range |
-| `qwen3-0.6b-q8_0` | Qwen3-0.6B | `Q8_0` | ~0.7 GB | 2.5 GB | Standard 64-bit ARMv8 / x86_64 | Default onboarding & fallback |
-| Blocked | — | — | — | < 2.5 GB | — | Unsupported for local SLM |
+| `qwen3-0.6b-q8_0` | Qwen3-0.6B | `Q8_0` | ~0.7 GB | 2.5 GB | Standard 64-bit ARMv8 / x86_64 | Lightweight fallback |
+| `qwen3-0.6b-q4_k_m` | Qwen3-0.6B | `Q4_K_M` | ~385 MB | 2.2 GB | Standard 64-bit ARMv8 / x86_64 | Default onboarding starter |
+| Blocked | — | — | — | < 2.2 GB | — | Unsupported for local SLM |
 
 GPU offloading is intentionally disabled on Android because CPU NEON / KleidiAI
 micro-kernels outperform mobile Vulkan/OpenCL JNI roundtrips for these models.
@@ -126,7 +148,7 @@ ndk.dir=/path/to/android-sdk/ndk/27.3.13750724
 git clone https://github.com/stillcent/stillcent-android.git
 cd stillcent-android
 
-# Run all unit tests across all 6 modules
+# Run all unit tests across all 7 modules
 ./gradlew testDebugUnitTest --no-daemon --stacktrace
 
 # Verify instrumented tests compile and package cleanly
@@ -147,7 +169,7 @@ are built and published exclusively through `.github/workflows/release.yml` (see
 
 - [AGENTS.md](AGENTS.md) — engineering rules, invariants, and branch/release discipline
 - [CONTRIBUTING.md](CONTRIBUTING.md) — branch workflow, Conventional Commits, and PR expectations
-- [docs/architecture.md](docs/architecture.md) — modules, SMS pipeline, runtime, and security architecture
+- [docs/architecture.md](docs/architecture.md) — modules, multi-channel alert pipeline, runtime, and security architecture
 - [docs/design-system.md](docs/design-system.md) — Rams Counterbalance color tokens, typography, and spacing grid
 - [docs/ux-spec.md](docs/ux-spec.md) — Canonical Rams Counterbalance UX specification (Android & iOS parity)
 - [docs/testing-and-emulator.md](docs/testing-and-emulator.md) — unit/instrumented testing, `adb`, and synthetic SMS injection
@@ -163,4 +185,4 @@ use, modify, or redistribute its code or assets.
 ## Acknowledgments
 
 - [llama.cpp](https://github.com/ggml-org/llama.cpp) — core local inference engine.
-- [StillCent Intelligence](https://github.com/stillcent/stillcent-intelligence) — shared SMS contracts, golden vectors, and model evaluation.
+- [StillCent Intelligence](https://github.com/stillcent/stillcent-intelligence) — shared alert processing contracts, golden vectors, and model evaluation.

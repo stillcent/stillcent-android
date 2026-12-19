@@ -21,10 +21,11 @@ Keep verification claims strictly separated:
 
 | Module | Unit Tests (`src/test`) | Instrumented Tests (`src/androidTest`) |
 | :--- | :--- | :--- |
-| `:app` | ViewModels (`Onboarding`, `Review`, `Transactions`, `Insights`, `Settings`), Home/Setup card presentation, manual sync state & privacy scrubbing, model upgrade policy, local erase boundary & recovery, flow coordination | Compose evidence selection, live processing UI, non-thinking guard runtime check, opt-in synthetic runtime audit |
-| `:pipeline` | `SmsContractAssets` & `CurrencyProfileRegistry`, `SmsPrefilter` (54 golden vectors), `StructuralSmsAnalyzer`, `SmsExtractorValidator`, `DefaultSmsProcessingCoordinator`, `PipelineService`, `SmsWorkSchedulerImpl`, `SmsParserWorkerPolicy`, preferences & notifications | `PackagedSmsContractTest` (verifies packaged APK LF assets and SHA-256 digests) |
+| `:app` | ViewModels (`Onboarding`, `Review`, `Transactions`, `Settings`), `AlertPipelineV2VerificationTest`, Home/Setup card presentation & multi-currency heatmap, manual entry & grounded editor, manual sync state & privacy scrubbing, model upgrade policy, local erase boundary & recovery, flow coordination | Compose tests (`DirectionBThemeComposeTest`, `Phase2ShellAndInspectorComposeTest`, `HomeHeatmapComposeTest`, `Phase4TimelineAndEditorComposeTest`, `EvidenceSelectionComposeTest`, `ReviewAndHomeUpgradeComposeUiTest`, `SettingsScreenComposeUiTest`, `SmsProcessingComposeUiTest`), `NonThinkingModelAndroidTest` |
+| `:pipeline` | `SmsContractAssets` & `CurrencyProfileRegistry`, `SmsPrefilter` (75 golden vectors, `stillcent.alert-prefilter/2`), `StructuralSmsAnalyzer`, `SmsExtractorValidator`, `DefaultSmsProcessingCoordinator`, `PipelineService`, `SmsWorkSchedulerImpl`, `SmsParserWorkerPolicy`, `AlertSourcePreferences`, automatic processing modes & notifications | `PackagedSmsContractTest` (verifies packaged APK LF assets and SHA-256 digests), `SmsPrefilterAndroidTest` |
+| `:notifications` | `FinancialNotificationListenerServiceTest` (channel filtering, monitored apps, payload extraction, update debouncing) | — |
 | `:inference` | `LlamaEngine`, `DirectCandidateSelector` + `NonThinkingOutputGuard`, `SlmRuntimeCoordinator`, `ModelDownloader`, `ParallelRangeDownloader` | `ModelDownloaderAndroidFilesystemTest` |
-| `:data` | Room migrations (`v1 -> v8`, `v3/v4/v6/v7 -> v8`), `TransactionDao`, `AccountDao`, `AccountRepository`, `TransactionRepository`, `ProcessingConfigurationRepository`, `GroundedAccountResolver`, `SmsReviewGrounding`, `SmsReviewRepository`, `SmsAutomaticPersistence`, `SmsIngestionRepository`, `SmsSourceIdentity`, `SmsDatabaseKeyProvider` | `SmsProcessingRecoveryDeviceTest` (encrypted SQLCipher reopen, atomic persistence, tombstones, recovery) |
+| `:data` | Room migrations (`v1 -> v10`), `CurrencyScaleRegistryTest`, `CrossSourceMergerAndTombstoneTest`, `TransactionDao`, `AccountDao`, `AccountRepository`, `TransactionRepository`, `ProcessingConfigurationRepository`, `GroundedAccountResolver`, `SmsReviewGrounding`, `SmsReviewRepository`, `SmsAutomaticPersistence`, `SmsIngestionRepository`, `SmsSourceIdentity`, `SmsDatabaseKeyProvider` | `SmsProcessingRecoveryDeviceTest` (encrypted SQLCipher reopen, atomic persistence, tombstones, recovery) |
 | `:sms` | `SmsReader`, `SmsRepository`, `SmsReceiver` | — |
 | `:hardware` | `DeviceCapabilities`, `SlmSelector` | — |
 
@@ -34,7 +35,7 @@ Run from the repository root (`.\gradlew.bat` on Windows PowerShell,
 `./gradlew` on Linux/macOS):
 
 ```powershell
-# 1. All debug unit tests (all 6 modules)
+# 1. All debug unit tests (all 7 modules)
 .\gradlew.bat testDebugUnitTest --no-daemon --stacktrace
 
 # 2. Verify every androidTest source compiles and packages into test APKs
@@ -79,17 +80,6 @@ adb shell am start -n com.stillcent.debug/com.stillcent.MainActivity
 
 ```powershell
 .\gradlew.bat :app:connectedDebugAndroidTest :data:connectedDebugAndroidTest :pipeline:connectedDebugAndroidTest :inference:connectedDebugAndroidTest --no-daemon
-```
-
-### Opt-In Aggregate Synthetic Runtime Audit
-
-`SmsSyntheticRuntimeAuditTest` is skipped during ordinary instrumentation runs
-and outputs only aggregate counts (no SMS bodies, generated text, or IDs). To
-run it against an already-populated synthetic debug emulator:
-
-```powershell
-.\gradlew.bat :app:assembleDebugAndroidTest --no-daemon
-adb shell am instrument -w -e smsSyntheticAudit true -e class com.stillcent.ui.smsprocessing.SmsSyntheticRuntimeAuditTest com.stillcent.debug.test/androidx.test.runner.AndroidJUnitRunner
 ```
 
 ### Synthetic SMS Injection on an Emulator
