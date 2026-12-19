@@ -28,7 +28,7 @@ Centralized definitions live in:
 ## 1. Dual-Font Pairing Rule
 
 - **Sans-Serif (`FontFamily.SansSerif`)**: Descriptions, labels, navigation,
-  headings, merchant names, and body copy.
+  headings, counterparty/merchant names, and body copy.
 - **Monospace (`FontFamily.Monospace`, `fontFeatureSettings = "tnum"`)**:
   Currency amounts, counts, account codes, timestamps, dates, section eyebrows,
   heatmap metrics, and technical metadata tags.
@@ -61,7 +61,7 @@ Keep this pairing consistent across **Home**, **Transactions**, **Review / Edit*
 | `amountCompact` | `14.sp` / `20.sp` | SemiBold | Monospace (`tnum`) | Timeline & Home activity amounts, statement cards |
 | `accountCode` | `12.sp` / `16.sp` | Medium | Monospace (`tnum`) | Account chips (`HDFC ··4821`), filter pills |
 | `timestamp` | `11.sp` / `16.sp` | Medium | Monospace (`tnum`) | Timeline `HH:MM` nodes, dates, status stamps |
-| `monoBody` | `12.sp` / `16.sp` | Normal | Monospace (`tnum`) | Raw SMS evidence, word-selection chips, diagnostics |
+| `monoBody` | `12.sp` / `16.sp` | Normal | Monospace (`tnum`) | Raw source alert evidence, word-selection chips, diagnostics |
 | `monoBodyBold` | `12.sp` / `16.sp` | Bold | Monospace (`tnum`) | Emphasized metrics and status readouts |
 | `eyebrow` | `11.sp` / `16.sp` | Medium | Monospace (`tnum`) | Uppercase section eyebrows |
 | `eyebrowBold` | `11.sp` / `16.sp` | Bold | Monospace (`tnum`) | Active badges, date headers, heatmap month labels |

@@ -98,8 +98,8 @@ Live `main` branch controls for
 `.github/dependabot.yml` checks Gradle and GitHub Actions weekly on Monday
 (`Asia/Kolkata`), grouping minor/patch updates into at most one open PR per
 ecosystem while ignoring major upgrades and pinned platform/AGP-coupled
-dependencies (Dagger 2.59+, Room 2.8+, Kotlin 2.4+, Lifecycle 2.11+, Core 1.19+,
-Hilt Navigation 1.4+). Nothing auto-merges.
+dependencies (Dagger 2.59+, Room 2.8+, Kotlin 2.4+, Lifecycle 2.11+,
+Navigation 2.10+, Core 1.19+, Hilt Navigation 1.4+). Nothing auto-merges.
 
 ## Production Signing Key Custody & Secrets
 
@@ -174,7 +174,8 @@ apksigner verify --verbose --print-certs .\stillcent-<tag>.apk
 ```
 
 Smoke-test the downloaded APK on a clean test device across launch, onboarding,
-permissions, SMS ingestion, encrypted persistence, and restart recovery.
+permissions, alert capture (App Notifications and optional Bank SMS), encrypted
+persistence, and restart recovery.
 
 ## Hotfixes, Rollbacks & Recovery
 

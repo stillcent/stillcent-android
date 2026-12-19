@@ -1,51 +1,69 @@
 # Architecture & Invariants
 
-StillCent Android is a 6-module Kotlin/Android application implementing an
-offline, encrypted, grounded SMS financial processing pipeline.
+StillCent Android is a 7-module Kotlin/Android application implementing an
+offline, encrypted, grounded multi-channel financial alert processing pipeline
+(App Notifications, optional Bank SMS, and Manual Entry).
 
 ## Module Graph
 
 ```text
-:app        Compose Rams Counterbalance UI (Home/Transactions/Settings), ViewModels, Hilt root, Live Inspector, Review/Edit UI
-  ├── :pipeline   DefaultSmsProcessingCoordinator, SmsPrefilter, StructuralSmsAnalyzer,
-  │               SmsExtractorValidator/Normalizer, SmsContractAssets, WorkManager scheduling
-  ├── :inference  SlmRuntimeCoordinator, LlamaEngine (llama.cpp JNI), DefaultDirectCandidateSelector,
-  │               NonThinkingOutputGuard, ModelDownloader / ParallelRangeDownloader
-  ├── :data       AppDatabase (Room v8 + SQLCipher AES-256), migrations v1–v8, DAOs,
-  │               SmsProcessingStore, SmsReviewRepository, GroundedAccountResolver
-  ├── :sms        SmsReceiver (BroadcastReceiver), SmsReader (ContentProvider), SmsRepository
-  └── :hardware   DeviceCapabilities profiler, SlmSelector, active tier resolution
+:app            Compose Rams Counterbalance UI (Home/Transactions/Settings), ViewModels, Hilt root, Live Inspector, Review/Edit & Manual Entry UI
+  ├── :pipeline       DefaultSmsProcessingCoordinator, SmsPrefilter, StructuralSmsAnalyzer,
+  │                   SmsExtractorValidator/Normalizer, SmsContractAssets, AlertSourcePreferences,
+  │                   AutomaticProcessingPreferences (3-mode), WorkManager scheduling
+  ├── :notifications  FinancialNotificationListenerService, MonitoredAppsRepository,
+  │                   NotificationPayloadExtractor, NotificationIngestionBridge,
+  │                   NotificationUpdateDebouncer, NotificationListenerHealth
+  ├── :inference      SlmRuntimeCoordinator, LlamaEngine (llama.cpp JNI), DefaultDirectCandidateSelector,
+  │                   NonThinkingOutputGuard, ModelDownloader / ParallelRangeDownloader
+  ├── :data           AppDatabase (Room v10 + SQLCipher AES-256), migrations v1–v10, DAOs,
+  │                   SmsProcessingStore, SmsReviewRepository, GroundedAccountResolver,
+  │                   CrossSourceMerger, CurrencyScaleRegistry
+  ├── :sms            SmsReceiver (BroadcastReceiver), SmsReader (ContentProvider), SmsRepository
+  └── :hardware       DeviceCapabilities profiler, SlmSelector, active tier resolution
 ```
 
-## Consolidated SMS Pipeline (`stillcent.alert-pipeline/2`)
+## Consolidated Alert Pipeline (`stillcent.alert-pipeline/2`)
 
-All new SMS operations execute through one contract release
-(`stillcent.alert-pipeline/2`) coordinated by
+All new alert operations (from App Notifications or optional Bank SMS) execute
+through one contract release (`stillcent.alert-pipeline/2`) coordinated by
 `DefaultSmsProcessingCoordinator`.
 
 ```mermaid
 flowchart LR
-    A["SMS + Immutable Receipt Time"] --> B["Admitted Encrypted Operation"]
-    B --> P["SmsPrefilter (sms-prefilter/1)"]
+    A["App Notification / Bank SMS + Immutable Receipt Time"] --> B["Admitted Encrypted Operation"]
+    B --> P["SmsPrefilter (stillcent.alert-prefilter/2)"]
     P -->|"excluded"| X["Body-free tombstoned_excluded"]
     P -->|"eligible"| C["StructuralSmsAnalyzer (advisory)"]
     C --> D["SlmRuntimeCoordinator -> Direct Non-Thinking SLM"]
     D --> E["SmsExtractorValidator + Normalizer"]
     E -->|"valid none"| N["Body-free tombstoned_none"]
     E -->|"abstain / invalid"| R["Review (review-case/2)"]
-    E -->|"valid posted"| G["GroundedAccountResolver + 5-min Duplicate Window"]
+    E -->|"valid posted"| G["GroundedAccountResolver + CrossSourceMerger + 5-min Duplicate Window"]
     G -->|"unique account & clear"| T["Atomic Commit -> Transactions"]
     G -->|"unresolved / ambiguous / duplicate"| R
 ```
 
 ### Stage Responsibilities
 
-1. **Admission & Snapshot (`SmsOperationSnapshotFactory`, `SmsProcessingStore`)**:
-   Persists the unchanged SMS body, sender, source identity, immutable receipt
-   timestamp, release manifest hash, currency/profile hashes, per-operation GBNF
-   grammar and strict span-coordinate flags (both default `false`), and real
-   GGUF SHA-256 model identity into an owner-claimed operation row.
-2. **Pre-SLM Exclusion (`SmsPrefilter` / `sms-prefilter/1`)**:
+1. **Channel Gating, Admission & Snapshot (`AlertSourcePreferences`, `SmsOperationSnapshotFactory`, `SmsProcessingStore`)**:
+   - **App Notifications** (`FinancialNotificationListenerService`) capture
+     alerts from enabled apps in `MonitoredAppsRepository`, debounce rapid
+     notification updates (`NotificationUpdateDebouncer`), and track Android
+     15/16 sensitive-redaction diagnostics.
+   - **Bank SMS** (`SmsReceiver` / `SmsReader`) is optional and governed by
+     `AlertSourcePreferences`: confirming a primary currency during onboarding
+     applies a currency-driven default (`ON` for the 11 SMS-heavy currencies in
+     `CurrencyScaleRegistry.smsHeavyCurrencies`: `INR`, `AED`, `SAR`, `ZAR`,
+     `PHP`, `IDR`, `MYR`, `THB`, `VND`, `TRY`, `KRW`; `OFF` for the 22 global
+     push/wallet-first currencies) without overwriting any explicit user toggle
+     (`KEY_BANK_SMS_EXPLICIT`).
+   - Admission persists the unchanged alert body, sender, source identity
+     (`sourceChannel`, `sourceConnector`), immutable receipt timestamp, release
+     manifest hash, currency/profile hashes, per-operation GBNF grammar and
+     strict span-coordinate flags (both default `false`), and real GGUF SHA-256
+     model identity into an owner-claimed operation row.
+2. **Pre-SLM Exclusion (`SmsPrefilter` / `stillcent.alert-prefilter/2`)**:
    Deterministically excludes empty bodies, no-digit messages, gaming promos,
    collect/mandate requests, OTP/verification codes, telecom/data alerts,
    brokerage EOD summaries, and messages with no financial cue. Excluded messages
@@ -68,17 +86,21 @@ flowchart LR
    Validates schema, UTF-8 byte limits, verbatim Unicode-scalar spans against the
    unchanged source text (enforcing exact model-reported coordinates only when
    `strictSpanCoordinates` is enabled for the operation), and exact minor-unit
-   money parsing (`CurrencyProfileRegistry`).
+   money parsing (`CurrencyProfileRegistry` / `CurrencyScaleRegistry`).
    If validation or normalization fails, safely grounded partial fields are
    collected independently for Review.
-6. **Account Resolution, Duplicate Window & Routing**:
+6. **Account Resolution, Cross-Source Merging, Duplicate Window & Routing**:
    - `valid none` -> settles as body-free `tombstoned_none`.
    - `abstain` or validation/runtime failure -> retains for `Review`.
-   - `posted` -> resolves normalized account reference (card/bank suffix or VPA)
-     via `GroundedAccountResolver` against confirmed owned account aliases, and
-     checks source-event idempotency, transaction fingerprint, and the **5-minute
-     duplicate window (`300_000` ms)** across `(accountId, direction, minorUnits,
-     currency)` excluding the current source/operation.
+   - `posted` -> resolves normalized account reference (card/bank suffix, app
+     account, or VPA) via `GroundedAccountResolver` against confirmed owned
+     account aliases, evaluates 4-signal cross-source corroboration via
+     `CrossSourceMerger` (merging companion alerts across distinct channels such
+     as `Google Wallet + Bank Push` or `Google Pay + Bank SMS` without silently
+     collapsing same-source repeats), and checks source-event idempotency,
+     transaction fingerprint, and the **5-minute same-source duplicate window
+     (`300_000` ms)** across `(accountId, direction, minorUnits, currency)`
+     excluding the current source/operation.
    - Complete valid `posted` extractions with one uniquely resolved account and a
      clear duplicate assessment persist in **one Room transaction** (transaction,
      initial revision, processing result, persistence decision, and owner-fenced
@@ -91,11 +113,11 @@ Canonical contract files are owned by
 [stillcent-intelligence](https://github.com/stillcent/stillcent-intelligence):
 
 - **Android packaged assets** (`pipeline/src/main/assets/sms_processing/`):
-  `release-manifest.json` plus 17 Android artifacts (prompt, GBNF grammar, 7
-  profiles, 8 schemas; 2 iOS-only Apple Foundation Models artifacts are skipped
-  by `SmsContractAssets`).
+  `release-manifest.json` plus 18 Android artifacts (prompt, GBNF grammar, 8
+  profiles including `app-catalog.json`, 8 schemas; 2 iOS-only Apple Foundation
+  Models artifacts out of 20 manifest entries are skipped by `SmsContractAssets`).
 - **Golden prefilter vectors** (`pipeline/src/test/resources/prefilter-vectors.json`):
-  54 synthetic vectors verified by `SmsPrefilterTest`.
+  75 synthetic vectors (`stillcent.alert-prefilter/2`) verified by `SmsPrefilterTest`.
 - **Line-ending invariant**: `.gitattributes` pins both directories to `eol=lf`.
   `SmsContractAssets.verify()` hashes raw asset bytes at runtime and fails closed
   on any CRLF byte (`\r`) or digest mismatch.
@@ -122,28 +144,33 @@ Canonical contract files are owned by
 
 ## Security, Persistence & Recovery
 
-- **SQLCipher Room v8**: Encrypted with AES-256 using a random key stored in
+- **SQLCipher Room v10**: Encrypted with AES-256 using a random key stored in
   Android Keystore-backed encrypted preferences (`EncryptedSharedPreferences`).
   Initialization fails closed if Keystore is unavailable. Explicit schema
-  migrations cover `v1 -> v8` and preserve stored `native-integration-v4`,
+  migrations cover `v1 -> v10` and preserve stored `native-integration-v4`,
   `native-integration-v5`, and `native-integration-v6` history alongside
-  `stillcent.alert-pipeline/2`.
-- **Opt-in automatic background work**: `SmsReceiver` and `SmsWorkSchedulerImpl`
-  check `AutomaticProcessingPreferences` inside a serialized consistency
-  boundary. When enabled, raw SMS evidence is admitted into the encrypted Room
-  outbox and WorkManager receives **only** the opaque `candidate_key`.
+  `stillcent.alert-pipeline/2` multi-channel source metadata and linked evidence.
+- **3-Mode Alert Processing & Background Work**: `FinancialNotificationListenerService`,
+  `SmsReceiver`, and `SmsWorkSchedulerImpl` respect `AlertSourcePreferences` and
+  `AutomaticProcessingPreferences` (`SmsProcessingMode`: `MANUAL` default,
+  `DAILY_PROMPT` with configurable daily prompt schedule, and `INSTANT`) inside a
+  serialized consistency boundary. When Instant mode is enabled, raw alert
+  evidence is admitted into the encrypted Room outbox and WorkManager receives
+  **only** the opaque `candidate_key`.
 - **Confirmed local financial erase**: Settings exposes a confirmed erase flow
   (`runLocalFinancialEraseCriticalSection` + `LocalFinancialEraseRecovery`) that
-  persists an erase marker, pauses/drains active admissions and ledger edits,
-  clears all encrypted database tables, cancels financial notifications, resets
-  setup state, and recovers automatically on restart if interrupted mid-erase—
-  while keeping downloaded GGUF model files intact.
+  persists an erase marker, bumps the process-wide deletion epoch in
+  `AlertSourcePreferences` (checked by live notification and SMS listeners),
+  pauses/drains active admissions and ledger edits, clears all encrypted database
+  tables, cancels financial notifications, resets setup and alert source
+  preferences (including `KEY_BANK_SMS_EXPLICIT`), and recovers automatically on
+  restart if interrupted mid-erase—while keeping downloaded GGUF model files intact.
 
 ## Review & Transparency Invariants
 
-- Review displays the full immutable SMS with accessible per-field highlights
-  and a single active native text selection, plus source-backed quick choices
-  and an explicit Debit/Credit fallback when no direction wording appears.
+- Review displays the full immutable source alert with accessible per-field
+  highlights and a single active native text selection, plus source-backed quick
+  choices and an explicit Debit/Credit fallback when no direction wording appears.
 - Confirmation creates or reuses the matching owned account and commits the
   transaction atomically with an initial revision. User edits/corrections append
   immutable, revision-bound `SmsUserFeedbackEventEntity` rows locally and never
