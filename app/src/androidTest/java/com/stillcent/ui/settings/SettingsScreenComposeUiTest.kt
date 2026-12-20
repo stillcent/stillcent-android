@@ -37,47 +37,72 @@ class SettingsScreenComposeUiTest {
     val composeRule = createComposeRule()
 
     @Test
-    fun advancedDiagnostics_showTechnicalDetails_expandsAndTogglesStrictSpanCoordinates() {
+    fun diagnosticsScreen_displaysSlmPermissionsHardwareAndLlamaSections() {
         val strictChanges = mutableListOf<Boolean>()
+        val device = DeviceCapabilities.DeviceInfo(
+            ramGb = 8.0f,
+            ramTier = DeviceCapabilities.RamTier.OK,
+            gpu = null,
+            cpu = DeviceCapabilities.CpuInfo(
+                cores = 8,
+                features = setOf("i8mm", "fp16"),
+                hasI8mm = true,
+                hasDotProd = true,
+                hasFp16 = true,
+                socModel = "Tensor"
+            ),
+            storage = DeviceCapabilities.StorageInfo(
+                totalBytes = 128_000_000_000L,
+                availableBytes = 42_100_000_000L,
+                usedBytes = 85_900_000_000L
+            ),
+            isHighPerformanceDevice = true
+        )
+        var backClicked = false
         composeRule.setContent {
             StillCentTheme {
-                var expanded by remember { mutableStateOf(false) }
                 var strictChecked by remember { mutableStateOf(false) }
-                AdvancedDiagnostics(
-                    expanded = expanded,
-                    onExpandedChange = { expanded = it }
-                ) {
-                    SlmProcessingCard(
-                        gbnfGrammarEnabled = false,
-                        gbnfGrammarError = null,
-                        onGbnfGrammarChange = {},
-                        strictSpanCoordinates = strictChecked,
-                        strictSpanCoordinatesError = null,
-                        onStrictSpanCoordinatesChange = { next ->
-                            strictChanges.add(next)
-                            strictChecked = next
-                        }
-                    )
-                }
+                DiagnosticsScreenContent(
+                    state = SettingsUiState(
+                        deviceInfo = device,
+                        selectedSlm = SlmTier.DEFAULT_ONBOARDING_SLM,
+                        modelLoaded = true,
+                        runtimePhase = SlmRuntimePhase.READY,
+                        readSmsPermissionGranted = true,
+                        receiveSmsPermissionGranted = true,
+                        notificationPermissionRequired = true,
+                        notificationRuntimePermissionGranted = false,
+                        notificationPermissionGranted = false,
+                        strictSpanCoordinates = strictChecked
+                    ),
+                    onNavigateBack = { backClicked = true },
+                    onStrictSpanCoordinatesChange = { next ->
+                        strictChanges.add(next)
+                        strictChecked = next
+                    }
+                )
             }
         }
 
-        composeRule.onNodeWithText("Strict span coordinate check").assertDoesNotExist()
-        composeRule.onNodeWithText("Show technical details").performClick()
-
-        composeRule.onNodeWithText("Hide technical details").assertIsDisplayed()
+        composeRule.onNodeWithTag("diagnostics-title").assertTextContains("Diagnostics & Processing")
+        composeRule.onNodeWithText("SLM PROCESSING").assertIsDisplayed()
         composeRule.onNodeWithText("Strict span coordinate check")
             .assertIsDisplayed()
             .assertIsOff()
             .performClick()
-
         composeRule.onNodeWithText("Strict span coordinate check")
             .assertIsOn()
             .performClick()
-
         composeRule.onNodeWithText("Strict span coordinate check").assertIsOff()
+        composeRule.onNodeWithText("PERMISSIONS & LISTENER HEALTH").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Read messages").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Receive new alerts").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("DEVICE HARDWARE").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("LLAMA ENGINE").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("diagnostics-back-button").performClick()
         composeRule.runOnIdle {
             assertEquals(listOf(true, false), strictChanges)
+            assertTrue(backClicked)
         }
     }
 
@@ -110,7 +135,7 @@ class SettingsScreenComposeUiTest {
         var smsMode by mutableStateOf(SmsProcessingMode.MANUAL)
         var selectedCurrency by mutableStateOf("USD")
         var confirmedCurrency by mutableStateOf("INR")
-        var advancedExpanded by mutableStateOf(false)
+        var diagnosticsOpened = false
         var flowBusy by mutableStateOf(true)
         var confirmClicked = false
 
@@ -156,8 +181,7 @@ class SettingsScreenComposeUiTest {
                 SettingsScreenContent(
                     state = uiState,
                     versionName = "0.1.0",
-                    advancedExpanded = advancedExpanded,
-                    onAdvancedExpandedChange = { advancedExpanded = it },
+                    onOpenDiagnostics = { diagnosticsOpened = true },
                     onPrimaryCurrencySelected = { selectedCurrency = it },
                     onConfirmPrimaryCurrency = {
                         confirmClicked = true
@@ -169,16 +193,16 @@ class SettingsScreenComposeUiTest {
             }
         }
 
-        // Plain Settings title + all 6 group headers
+        // Plain Settings title + consumer section headers
         composeRule.onNodeWithTag("settings-title").assertTextContains("Settings")
-        composeRule.onNodeWithText("CURRENCY & APPEARANCE").assertIsDisplayed()
+        composeRule.onNodeWithText("GENERAL").assertIsDisplayed()
 
-        // Two-step currency confirm button enabled when changed -> Confirmed after tap
+        // Inline currency confirm button shown when changed -> disappears once confirmed
         composeRule.onNodeWithTag("settings-confirm-currency-button")
             .assertIsEnabled()
             .performClick()
         assertTrue(confirmClicked)
-        composeRule.onNodeWithText("Confirmed USD").assertIsDisplayed()
+        composeRule.onNodeWithTag("settings-confirm-currency-button").assertDoesNotExist()
 
         // Live Auto / Light / Dark switcher
         composeRule.onNodeWithTag("settings-appearance-dark").performClick()
@@ -186,8 +210,8 @@ class SettingsScreenComposeUiTest {
         composeRule.onNodeWithTag("settings-appearance-light").performClick()
         assertEquals(AppearanceMode.LIGHT, appearance)
 
-        // SMS & Permissions group shows 3-mode control, daily time chip on Daily, and permission rows
-        composeRule.onNodeWithText("SMS & PERMISSIONS").performScrollTo().assertIsDisplayed()
+        // Alert Capture & Sync group shows 3-mode control, daily time chip on Daily, and only actionable permissions
+        composeRule.onNodeWithText("ALERT CAPTURE & SYNC").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("settings-sms-mode-control").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("settings-daily-time-chip").assertDoesNotExist()
         composeRule.onNodeWithTag("settings-sms-mode-daily_prompt").performScrollTo().performClick()
@@ -195,32 +219,30 @@ class SettingsScreenComposeUiTest {
         composeRule.onNodeWithTag("settings-daily-time-chip").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("settings-sms-mode-manual").performScrollTo().performClick()
         assertEquals(SmsProcessingMode.MANUAL, smsMode)
-        composeRule.onNodeWithText("Read messages").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("Receive new alerts").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Read messages").assertDoesNotExist()
+        composeRule.onNodeWithText("Receive new alerts").assertDoesNotExist()
         composeRule.onNodeWithText("Background progress notifications").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("settings-allow-notifications-button").performScrollTo().assertIsDisplayed()
 
         // On-Device AI group
         composeRule.onNodeWithText("ON-DEVICE AI").performScrollTo().assertIsDisplayed()
 
-        // Data & Privacy erase button disabled while active work runs, then enabled when idle
-        composeRule.onNodeWithText("DATA & PRIVACY").performScrollTo().assertIsDisplayed()
+        // Privacy & Data erase button disabled while active work runs, then enabled when idle
+        composeRule.onNodeWithText("PRIVACY & DATA").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("settings-erase-button").performScrollTo().assertIsNotEnabled()
         composeRule.runOnUiThread { flowBusy = false }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("settings-erase-button").performScrollTo().assertIsEnabled()
 
-        // Advanced Diagnostics collapsed by default, expands to SLM + Hardware + Llama
-        composeRule.onNodeWithText("ADVANCED DIAGNOSTICS").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag("settings-slm-processing").assertDoesNotExist()
+        // Advanced navigates to dedicated Diagnostics & Processing screen
+        composeRule.onNodeWithText("ADVANCED").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("settings-diagnostics-toggle").performScrollTo().performClick()
-        composeRule.onNodeWithTag("settings-slm-processing").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag("settings-hardware-diagnostics").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag("settings-llama-engine").performScrollTo().assertIsDisplayed()
+        assertTrue(diagnosticsOpened)
 
-        // About group
-        composeRule.onNodeWithText("ABOUT").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("v0.1.0").performScrollTo().assertIsDisplayed()
+        // Quiet centered version footer
+        composeRule.onNodeWithTag("settings-version-footer")
+            .performScrollTo()
+            .assertTextContains("StillCent · v0.1.0")
     }
 
     @Test

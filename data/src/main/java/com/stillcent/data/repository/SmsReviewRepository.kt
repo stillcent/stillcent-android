@@ -18,6 +18,8 @@ import com.stillcent.data.db.entity.SmsProcessingOperationEntity
 import com.stillcent.data.db.entity.SmsProcessingTraceEventEntity
 import com.stillcent.data.db.entity.SmsReconstructedResultEntity
 import com.stillcent.data.db.entity.SmsReviewCaseEntity
+import com.stillcent.data.db.entity.SmsSelectorAttemptEntity
+import com.stillcent.data.model.Transaction
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import org.json.JSONArray
@@ -107,6 +109,18 @@ data class SmsReviewDetails(
     val windowDuplicateMatchCount: Int = 0,
     val duplicateMatches: List<DuplicateWindowTransactionSummary> = emptyList(),
     val matchingAccountIds: List<String> = emptyList()
+)
+
+data class TransactionAuditDetails(
+    val transaction: Transaction? = null,
+    val source: AdmittedSmsSourceEntity? = null,
+    val operation: SmsProcessingOperationEntity? = null,
+    val trace: List<SmsProcessingTraceEventEntity> = emptyList(),
+    val selectorAttempt: SmsSelectorAttemptEntity? = null,
+    val persistenceDecision: SmsPersistenceDecisionEntity? = null,
+    val reviewStatusLabel: String? = null,
+    val summaryOutcome: String? = null,
+    val isManualEntry: Boolean = false
 )
 
 @Singleton
@@ -247,6 +261,41 @@ class SmsReviewRepository @Inject constructor(
             windowDuplicateMatchCount = duplicateMatches.size,
             duplicateMatches = duplicateMatches,
             matchingAccountIds = matchingAccounts
+        )
+    }
+
+    suspend fun loadAuditDetailsForTransaction(transaction: Transaction): TransactionAuditDetails {
+        val isManual = transaction.sourceChannel.equals("manual", ignoreCase = true)
+        val entity = transactionDao.getById(transaction.id)
+        val sourceId = transaction.linkedSources.firstOrNull()?.sourceId ?: entity?.sourceId
+        val source = sourceId?.let { dao.getSource(it) }
+        val revisionOpId = entity?.currentRevisionId?.let { revisionDao.getById(it)?.operationId }
+        val operation = revisionOpId?.let { dao.getOperation(it) }
+            ?: sourceId?.let { dao.getLatestOperationForSource(it) }
+        val trace = operation?.let { dao.getTrace(it.id) }.orEmpty()
+        val selectorAttempt = operation?.let { dao.getLatestSelectorAttempt(it.id) }
+        val persistenceDecision = operation?.let { dao.getPersistenceDecision(it.id) }
+        val statusLabel = when {
+            isManual -> "Manual Entry"
+            transaction.isEdited -> "Edited"
+            else -> "Saved"
+        }
+        val summary = when {
+            isManual -> "You added this transaction manually. It is stored only on this device."
+            transaction.isEdited -> "Saved to your ledger and updated with your corrections on this device."
+            operation != null -> "Verified from your alert and saved automatically to your encrypted local ledger."
+            else -> "Stored securely in your encrypted local ledger on this device."
+        }
+        return TransactionAuditDetails(
+            transaction = transaction,
+            source = source,
+            operation = operation,
+            trace = trace,
+            selectorAttempt = selectorAttempt,
+            persistenceDecision = persistenceDecision,
+            reviewStatusLabel = statusLabel,
+            summaryOutcome = summary,
+            isManualEntry = isManual
         )
     }
 

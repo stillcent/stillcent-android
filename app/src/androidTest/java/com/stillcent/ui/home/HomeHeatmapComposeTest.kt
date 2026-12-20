@@ -137,7 +137,7 @@ class HomeHeatmapComposeTest {
         // Tap an empty day (2026-12-03): empty copy shown and Timeline jump disabled
         composeRule.onNodeWithTag("heatmap-day-2026-12-03").performScrollTo().performClick()
         composeRule.onNodeWithTag("home-activity-empty")
-            .assertTextContains("No verified entries on this day")
+            .assertTextContains("No transactions on this day")
         composeRule.onNodeWithTag("home-timeline-jump-button").assertIsNotEnabled()
 
         // Tap Reset clears selection back to current month

@@ -49,6 +49,8 @@ import com.stillcent.ui.common.CurrencyFormatter
 import com.stillcent.ui.theme.AppTypography
 import com.stillcent.ui.theme.DirectionBRadii
 import com.stillcent.ui.theme.StillCentTheme
+import com.stillcent.ui.transactions.ProcessingDetailsSheet
+import com.stillcent.ui.transactions.toAuditDetails
 import java.math.BigDecimal
 import java.text.DateFormat
 import java.util.Date
@@ -227,7 +229,7 @@ internal fun GroundedReviewBody(
             else -> null
         },
         secondaryActionLabel = if (isPossibleDuplicate) "Dismiss as duplicate" else "Not a Transaction",
-        primaryActionLabel = if (isPossibleDuplicate) "Save as Separate" else "Save Grounded Entry",
+        primaryActionLabel = if (isPossibleDuplicate) "Save as Separate" else "Confirm & Save",
         canSubmit = canConfirm,
         onDraftChange = { draft = it },
         onSecondaryAction = {
@@ -291,55 +293,32 @@ internal fun GroundedReviewBody(
                     )
                 }
 
-                val retained = details.retainedEvidence
-                if (retained != null) {
-                    Text(
-                        text = if (showProcessingDetails) "Hide processing details" else "Show processing details",
-                        color = colors.inkMuted,
-                        style = AppTypography.timestamp,
-                        modifier = Modifier
-                            .clickable(role = Role.Button) {
-                                showProcessingDetails = !showProcessingDetails
-                            }
-                            .padding(vertical = 4.dp)
-                    )
-                    if (showProcessingDetails) {
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            color = colors.surfaceRecessed,
-                            shape = RoundedCornerShape(DirectionBRadii.row),
-                            border = BorderStroke(DirectionBRadii.hairline, colors.rule),
-                            tonalElevation = 0.dp,
-                            shadowElevation = 0.dp
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(12.dp),
-                                verticalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Text(
-                                    text = "Processing reached: ${retained.furthestStage.replace('_', ' ')}",
-                                    color = colors.inkPrimary,
-                                    style = AppTypography.timestamp
-                                )
-                                retained.analyzerSuggestions
-                                    .distinctBy { it.kind to it.summary }
-                                    .forEach { hint ->
-                                        Text(
-                                            text = "${hint.kind.replaceFirstChar(Char::uppercase)}: ${hint.summary}",
-                                            color = colors.inkMuted,
-                                            style = MaterialTheme.typography.bodySmall
-                                        )
-                                    }
-                            }
+                Text(
+                    text = "Processing details ›",
+                    color = colors.inkMuted,
+                    style = AppTypography.timestamp,
+                    modifier = Modifier
+                        .clickable(role = Role.Button) {
+                            showProcessingDetails = true
                         }
-                    }
-                }
+                        .padding(vertical = 4.dp)
+                        .testTag("review-open-processing-details")
+                )
             }
         },
         modifier = Modifier
             .fillMaxSize()
             .padding(padding)
     )
+
+    if (showProcessingDetails) {
+        ProcessingDetailsSheet(
+            auditDetails = remember(details, reason) { details.toAuditDetails(reason) },
+            accounts = domainAccounts,
+            primaryCurrency = draft.currencyCode,
+            onDismiss = { showProcessingDetails = false }
+        )
+    }
 }
 
 @Composable

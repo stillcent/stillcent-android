@@ -82,12 +82,12 @@ fun ReviewInboxScreen(
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Needs Review",
+                            text = "Needs Confirmation",
                             color = colors.inkPrimary,
                             style = AppTypography.titleSmallBold.copy(fontSize = 17.sp)
                         )
                         Text(
-                            text = "SAVED ALERTS AWAITING GROUNDING",
+                            text = "ALERTS WAITING FOR YOUR CHECK",
                             color = colors.inkMuted,
                             style = AppTypography.eyebrow
                         )
@@ -126,7 +126,7 @@ fun ReviewInboxScreen(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = "No alerts need review.",
+                    text = "No alerts waiting for confirmation.",
                     color = colors.inkMuted,
                     style = AppTypography.monoBody
                 )

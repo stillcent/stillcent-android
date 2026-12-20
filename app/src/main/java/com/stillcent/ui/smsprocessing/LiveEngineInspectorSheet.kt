@@ -31,6 +31,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
@@ -101,10 +102,10 @@ data class LiveEngineActiveSummary(
  * Live Engine inspector stages (`DONE` / `LIVE` / `WAIT`).
  */
 fun mapLiveEngineStages(model: SmsTelemetryUiModel): List<LiveEngineStageRow> {
-    val promptDesc = model.activeModelName
+    val extractionDesc = model.activeModelName
         ?.takeIf(String::isNotBlank)
-        ?.let { "$it · llama.cpp KV ready" }
-        ?: "llama.cpp chat template · KV ready"
+        ?.let { "$it · Reading details on this phone" }
+        ?: "Reading details on this phone"
 
     val statuses: List<LiveEngineStageStatus> = when {
         model.content is SmsTelemetryContent.Gap -> when (model.phase) {
@@ -225,29 +226,29 @@ fun mapLiveEngineStages(model: SmsTelemetryUiModel): List<LiveEngineStageRow> {
     return listOf(
         LiveEngineStageRow(
             index = 0,
-            title = "1 · Deterministic Prefilter",
-            description = "Sender & structural signal check",
+            title = "1 · Prefilter",
+            description = "Checking if this is a payment alert",
             status = statuses[0]
         ),
         LiveEngineStageRow(
             index = 1,
-            title = "2 · Local Prompt & Context",
-            description = promptDesc,
+            title = "2 · Local Extraction",
+            description = extractionDesc,
             status = statuses[1]
         ),
         LiveEngineStageRow(
             index = 2,
-            title = "3 · Grounded Selection",
-            description = "Live token decode & verbatim span match",
+            title = "3 · Verification",
+            description = "Matching extracted details to the alert",
             status = statuses[2]
         ),
         LiveEngineStageRow(
             index = 3,
-            title = "4 · Encrypted Persistence",
+            title = "4 · Encrypted Save",
             description = if (model.status == SmsTelemetryStatus.RETAINED_REVIEW) {
-                "Saved for review"
+                "Saved for confirmation"
             } else {
-                "Room atomic commit & scrub"
+                "Saving to your encrypted ledger"
             },
             status = statuses[3]
         )
@@ -404,7 +405,7 @@ fun HomeLiveEngineStrip(
             .testTag("home-live-engine-strip")
             .semantics {
                 liveRegion = LiveRegionMode.Polite
-                stateDescription = "Local engine active. ${summary.progressLabel}"
+                stateDescription = "Reading alerts on this phone. ${summary.progressLabel}"
             },
         color = colors.surface,
         shape = RoundedCornerShape(DirectionBRadii.row),
@@ -427,7 +428,7 @@ fun HomeLiveEngineStrip(
                 PulsingVermilionDot()
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Local engine active",
+                        text = "Reading alerts on this phone",
                         color = colors.inkPrimary,
                         style = MaterialTheme.typography.bodySmall.copy(
                             fontWeight = FontWeight.Medium
@@ -459,7 +460,7 @@ fun HomeLiveEngineStrip(
                     .testTag("home-live-inspect-button")
             ) {
                 Text(
-                    text = "Inspect →",
+                    text = "View ›",
                     color = colors.vermilion,
                     style = AppTypography.eyebrowBold,
                     maxLines = 1
@@ -535,7 +536,7 @@ fun TransactionsLiveEngineRow(
                         .testTag("transactions-live-tokens-button")
                 ) {
                     Text(
-                        text = "Live Tokens →",
+                        text = "View ›",
                         color = colors.vermilion,
                         style = AppTypography.eyebrowBold,
                         maxLines = 1
@@ -662,14 +663,14 @@ fun LiveEngineInspectorContent(
                 PulsingVermilionDot()
                 Column {
                     Text(
-                        text = "Live Engine Inspector",
+                        text = "Syncing Alerts",
                         color = colors.inkPrimary,
                         style = AppTypography.titleSmallBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = "SINGLE CANONICAL SHEET · ANDROID",
+                        text = "ON-DEVICE · PRIVATE",
                         color = colors.inkMuted,
                         style = AppTypography.eyebrow,
                         maxLines = 1,
@@ -691,7 +692,7 @@ fun LiveEngineInspectorContent(
                         role = Role.Button,
                         onClick = onClose
                     )
-                    .semantics { contentDescription = "Close Live Engine Inspector" }
+                    .semantics { contentDescription = "Close Syncing Alerts" }
                     .testTag("live-inspector-close"),
                 contentAlignment = Alignment.Center
             ) {
@@ -716,6 +717,27 @@ fun LiveEngineInspectorContent(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
+            // ── Progress Summary Row ──
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    text = "Reading alert $safePosition of $safeTotal",
+                    color = colors.inkMuted,
+                    style = AppTypography.timestamp
+                )
+                LinearProgressIndicator(
+                    progress = { safePosition.toFloat() / safeTotal.toFloat() },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(4.dp)
+                        .clip(CircleShape),
+                    color = colors.vermilion,
+                    trackColor = colors.surfaceRecessed
+                )
+            }
+
             // ── Source SMS Card ──
             InspectorSourceCard(
                 model = model,
@@ -797,12 +819,12 @@ fun LiveEngineInspectorContent(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "LIVE DECODED TOKENS",
+                        text = "LIVE OUTPUT",
                         color = colors.inkMuted,
                         style = AppTypography.eyebrow
                     )
                     Text(
-                        text = model.performanceText ?: "On-device · llama.cpp",
+                        text = model.performanceText ?: "On-device",
                         color = colors.inkMuted,
                         style = AppTypography.timestamp,
                         maxLines = 1,
@@ -846,10 +868,10 @@ fun LiveEngineInspectorContent(
             if (model.stopState != SmsStopUiState.HIDDEN) {
                 val enabled = model.stopState == SmsStopUiState.AVAILABLE
                 val label = when (model.stopState) {
-                    SmsStopUiState.AVAILABLE -> "Stop Active Sync"
+                    SmsStopUiState.AVAILABLE -> "Stop Sync"
                     SmsStopUiState.STOPPING -> "Stopping safely…"
                     SmsStopUiState.COMMIT_UNAVAILABLE ->
-                        "Stop unavailable during final commit"
+                        "Finishing current save…"
                     SmsStopUiState.HIDDEN -> ""
                 }
                 Surface(

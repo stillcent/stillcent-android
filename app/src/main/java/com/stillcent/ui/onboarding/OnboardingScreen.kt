@@ -35,10 +35,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MarkEmailRead
+import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -69,6 +73,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.stillcent.data.repository.CurrencyScaleRegistry
 import com.stillcent.data.repository.ProcessingConfigurationRepository
+import com.stillcent.ui.common.CurrencyFormatter
 import com.stillcent.ui.theme.AppTypography
 import com.stillcent.ui.theme.DirectionBRadii
 import com.stillcent.ui.theme.StillCentTheme
@@ -209,7 +214,7 @@ internal fun CalmIntroduction(onContinue: () -> Unit) {
         )
         Spacer(Modifier.height(16.dp))
         Text(
-            text = "A clear ledger from the alerts you already receive",
+            text = "Your finances stay yours",
             color = colors.inkPrimary,
             style = MaterialTheme.typography.headlineSmall.copy(
                 fontWeight = FontWeight.SemiBold,
@@ -217,20 +222,89 @@ internal fun CalmIntroduction(onContinue: () -> Unit) {
             ),
             textAlign = TextAlign.Center
         )
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(10.dp))
         Text(
-            text = "StillCent reads payment alerts like app notifications or bank SMS right on this device, explains what it found, and keeps saved transaction evidence encrypted locally.",
+            text = "Pay as you normally do. StillCent turns your payment alerts into a clean ledger — right on this phone.",
             color = colors.inkMuted,
             style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 22.sp),
             textAlign = TextAlign.Center
         )
-        Spacer(Modifier.height(28.dp))
+        Spacer(Modifier.height(22.dp))
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            color = colors.surface,
+            shape = RoundedCornerShape(DirectionBRadii.card),
+            border = BorderStroke(DirectionBRadii.hairline, colors.rule),
+            tonalElevation = 0.dp,
+            shadowElevation = 0.dp
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                OnboardingPrivacyPointRow(
+                    icon = Icons.Rounded.NotificationsActive,
+                    title = "Automatic from your alerts",
+                    subtitle = "Captures banking, wallet, and payment notifications (plus optional Bank SMS) on-device."
+                )
+                HorizontalDivider(thickness = DirectionBRadii.hairline, color = colors.rule)
+                OnboardingPrivacyPointRow(
+                    icon = Icons.Rounded.Lock,
+                    title = "No bank login or account linking",
+                    subtitle = "Credentials never touch StillCent."
+                )
+                HorizontalDivider(thickness = DirectionBRadii.hairline, color = colors.rule)
+                OnboardingPrivacyPointRow(
+                    icon = Icons.Rounded.Shield,
+                    title = "Completely on-device",
+                    subtitle = "No external servers, cloud sync, or analytics."
+                )
+            }
+        }
+        Spacer(Modifier.height(24.dp))
         OnboardingPrimaryButton(
             label = "Continue",
             trailingArrow = true,
             onClick = onContinue,
             modifier = Modifier.testTag("onboarding-continue-button")
         )
+    }
+}
+
+@Composable
+private fun OnboardingPrivacyPointRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    subtitle: String
+) {
+    val colors = StillCentTheme.colors
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.Top
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = colors.vermilion,
+            modifier = Modifier
+                .padding(top = 2.dp)
+                .size(18.dp)
+        )
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                text = title,
+                color = colors.inkPrimary,
+                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold)
+            )
+            Text(
+                text = subtitle,
+                color = colors.inkMuted,
+                style = MaterialTheme.typography.bodySmall.copy(lineHeight = 18.sp)
+            )
+        }
     }
 }
 
@@ -265,7 +339,7 @@ internal fun PrimaryCurrencyStep(
         )
         Spacer(Modifier.height(10.dp))
         Text(
-            text = "Used only when an alert has no explicit currency. Every alert keeps an immutable snapshot of this choice.",
+            text = "Used when an alert doesn't specify a currency. You can change this anytime in Settings.",
             color = colors.inkMuted,
             style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 21.sp),
             textAlign = TextAlign.Center
@@ -298,7 +372,7 @@ internal fun PrimaryCurrencyStep(
                         )
                         Spacer(Modifier.height(2.dp))
                         Text(
-                            text = selectedCurrency,
+                            text = CurrencyFormatter.displayLabelFor(selectedCurrency),
                             color = colors.inkPrimary,
                             style = AppTypography.titleSmallBold
                         )
@@ -320,7 +394,7 @@ internal fun PrimaryCurrencyStep(
                         DropdownMenuItem(
                             text = {
                                 Text(
-                                    text = currency,
+                                    text = CurrencyFormatter.displayLabelFor(currency),
                                     color = if (currency == selectedCurrency) {
                                         colors.vermilion
                                     } else {
@@ -411,7 +485,7 @@ internal fun SmsPermissionStep(
         )
         Spacer(Modifier.height(10.dp))
         Text(
-            text = "StillCent captures payment alerts locally from wallets, banks, and payment apps. Personal chats, OTPs, and promos are dropped before AI runs.",
+            text = "StillCent captures payment alerts locally from wallets, banks, and payment apps. Personal chats, OTPs, and promos are ignored automatically.",
             color = colors.inkMuted,
             style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 21.sp),
             textAlign = TextAlign.Center
@@ -525,7 +599,7 @@ internal fun SmsPermissionStep(
                     }
                     if (!bankSmsEnabled && deniedCount == 0) {
                         Text(
-                            text = "The app shell opens immediately; SMS access stays off unless you enable it.",
+                            text = "You can start using StillCent right away; SMS access stays off unless you turn it on.",
                             color = colors.inkMuted,
                             style = MaterialTheme.typography.bodySmall.copy(lineHeight = 18.sp)
                         )

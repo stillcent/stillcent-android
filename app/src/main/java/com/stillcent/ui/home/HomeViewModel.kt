@@ -12,7 +12,9 @@ import com.stillcent.data.repository.AccountRepository
 import com.stillcent.data.repository.ProcessingConfigurationRepository
 import com.stillcent.data.repository.SmsIngestionRepository
 import com.stillcent.data.repository.SmsReviewRepository
+import com.stillcent.data.repository.TransactionAuditDetails
 import com.stillcent.data.repository.TransactionRepository
+import com.stillcent.notifications.NotificationListenerHealth
 import com.stillcent.sms.SmsWorkScheduler
 import com.stillcent.ui.common.CurrencyFormatter
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -111,7 +113,9 @@ data class HomeUiState(
     val heatmapState: CashFlowHeatmapState = CashFlowHeatmapState(),
     val monthlyStatement: MonthlyStatementData? = null,
     val selectedTransaction: Transaction? = null,
-    val accounts: List<Account> = emptyList()
+    val accounts: List<Account> = emptyList(),
+    val bankSmsEnabled: Boolean = true,
+    val notificationAccessGranted: Boolean = false
 )
 
 /**
@@ -433,6 +437,7 @@ class HomeViewModel private constructor(
     private val smsIngestionRepository: SmsIngestionRepository,
     private val smsWorkScheduler: SmsWorkScheduler,
     private val alertSourcePreferences: AlertSourcePreferences?,
+    private val notificationListenerHealth: NotificationListenerHealth?,
     @Suppress("UNUSED_PARAMETER") unusedMarker: Boolean
 ) : ViewModel() {
 
@@ -456,7 +461,8 @@ class HomeViewModel private constructor(
         smsReviewRepository: SmsReviewRepository,
         smsIngestionRepository: SmsIngestionRepository,
         smsWorkScheduler: SmsWorkScheduler,
-        alertSourcePreferences: AlertSourcePreferences
+        alertSourcePreferences: AlertSourcePreferences,
+        notificationListenerHealth: NotificationListenerHealth
     ) : this(
         context = context,
         transactionRepository = transactionRepository,
@@ -477,6 +483,7 @@ class HomeViewModel private constructor(
         smsIngestionRepository = smsIngestionRepository,
         smsWorkScheduler = smsWorkScheduler,
         alertSourcePreferences = alertSourcePreferences,
+        notificationListenerHealth = notificationListenerHealth,
         unusedMarker = false
     )
 
@@ -519,6 +526,7 @@ class HomeViewModel private constructor(
         smsIngestionRepository = smsIngestionRepository,
         smsWorkScheduler = smsWorkScheduler,
         alertSourcePreferences = null,
+        notificationListenerHealth = null,
         unusedMarker = true
     )
 
@@ -533,6 +541,9 @@ class HomeViewModel private constructor(
     private val _selectedCurrency = MutableStateFlow<String?>(null)
     private val _selectedMonthKey = MutableStateFlow<String?>(null)
     private val _selectedTransaction = MutableStateFlow<Transaction?>(null)
+    private val _notificationAccessGranted = MutableStateFlow(
+        notificationListenerHealth?.isPermissionGranted() ?: false
+    )
     private var requestedManualServiceRunId: String? = null
 
     val activeHistoricalSms: Flow<HistoricalSmsProcessingActivity?> =
@@ -571,8 +582,13 @@ class HomeViewModel private constructor(
         val selectedDayIso: String?,
         val selectedCurrency: String?,
         val selectedMonthKey: String?,
-        val selectedTransaction: Transaction?
+        val selectedTransaction: Transaction?,
+        val bankSmsEnabled: Boolean,
+        val notificationAccessGranted: Boolean
     )
+
+    private val bankSmsEnabledFlow: StateFlow<Boolean> =
+        alertSourcePreferences?.bankSmsEnabled ?: MutableStateFlow(true)
 
     private val heatmapViewInputs: Flow<HeatmapViewInputs> = combine(
         accountRepository.getAll(),
@@ -580,7 +596,9 @@ class HomeViewModel private constructor(
         _selectedDayIso,
         _selectedCurrency,
         _selectedMonthKey,
-        _selectedTransaction
+        _selectedTransaction,
+        bankSmsEnabledFlow,
+        _notificationAccessGranted
     ) { parts ->
         @Suppress("UNCHECKED_CAST")
         HeatmapViewInputs(
@@ -589,7 +607,9 @@ class HomeViewModel private constructor(
             selectedDayIso = parts[2] as String?,
             selectedCurrency = parts[3] as String?,
             selectedMonthKey = parts[4] as String?,
-            selectedTransaction = parts[5] as Transaction?
+            selectedTransaction = parts[5] as Transaction?,
+            bankSmsEnabled = parts[6] as Boolean,
+            notificationAccessGranted = parts[7] as Boolean
         )
     }
 
@@ -768,7 +788,9 @@ class HomeViewModel private constructor(
             heatmapState = heatmapState,
             monthlyStatement = monthlyStatement,
             selectedTransaction = hmInputs.selectedTransaction,
-            accounts = hmInputs.accounts
+            accounts = hmInputs.accounts,
+            bankSmsEnabled = hmInputs.bankSmsEnabled,
+            notificationAccessGranted = hmInputs.notificationAccessGranted
         )
     }.stateIn(
         scope = viewModelScope,
@@ -826,6 +848,9 @@ class HomeViewModel private constructor(
     fun selectTransaction(transaction: Transaction?) {
         _selectedTransaction.value = transaction
     }
+
+    suspend fun loadAuditDetails(transaction: Transaction): TransactionAuditDetails =
+        smsReviewRepository.loadAuditDetailsForTransaction(transaction)
 
     fun saveGroundedEdit(
         original: Transaction,
@@ -1198,6 +1223,8 @@ class HomeViewModel private constructor(
 
     fun refreshPermissionHealth() {
         reconcilePreparedModelAvailability()
+        _notificationAccessGranted.value =
+            notificationListenerHealth?.isPermissionGranted() ?: false
         val effectiveSmsGranted =
             alertSourcePreferences?.bankSmsEnabled?.value == false ||
                 smsRepository.hasPermissions()

@@ -475,6 +475,57 @@ class SmsReviewRepositoryTest {
         return SmsReviewCommand(ACTION_ID, REVIEW_ID, 0, SmsReviewAction.CORRECT, corrections)
     }
 
+    @Test
+    fun `loadAuditDetailsForTransaction loads pipeline source operation trace and manual fallback`() = runBlocking {
+        insertAutomaticFixture(releaseId = CONSOLIDATED_RELEASE)
+        val command = automaticCommand(includeAccount = true)
+        repository.resolve(command, NOW)
+        val txEntity = requireNotNull(database.transactionDao().getBySourceEvent(SOURCE_ID, EVENT_ID))
+        val pipelineTx = com.stillcent.data.model.Transaction(
+            id = txEntity.id,
+            amount = txEntity.amount,
+            merchant = txEntity.merchant,
+            type = com.stillcent.data.model.TransactionType.DEBIT,
+            date = txEntity.date,
+            accountId = txEntity.accountId,
+            accountLabel = "HDFC XX1234",
+            currencyCode = txEntity.currencyCode,
+            exactMinorUnits = txEntity.exactMinorUnits,
+            rawMessage = txEntity.rawMessage,
+            sender = txEntity.sender,
+            sourceChannel = "android_sms"
+        )
+
+        val pipelineAudit = repository.loadAuditDetailsForTransaction(pipelineTx)
+        assertFalse(pipelineAudit.isManualEntry)
+        assertEquals(SOURCE_ID, pipelineAudit.source?.id)
+        assertEquals(OPERATION_ID, pipelineAudit.operation?.id)
+        assertEquals("Saved", pipelineAudit.reviewStatusLabel)
+        assertTrue(pipelineAudit.summaryOutcome!!.contains("encrypted local ledger"))
+
+        val manualTx = com.stillcent.data.model.Transaction(
+            id = "manual-tx-1",
+            amount = 250.0,
+            merchant = "Cash Coffee",
+            type = com.stillcent.data.model.TransactionType.DEBIT,
+            date = NOW,
+            accountId = ACCOUNT_ID,
+            accountLabel = "HDFC XX1234",
+            currencyCode = "INR",
+            exactMinorUnits = 25_000L,
+            rawMessage = "",
+            sender = "",
+            sourceChannel = "manual"
+        )
+        val manualAudit = repository.loadAuditDetailsForTransaction(manualTx)
+        assertTrue(manualAudit.isManualEntry)
+        assertNull(manualAudit.source)
+        assertNull(manualAudit.operation)
+        assertTrue(manualAudit.trace.isEmpty())
+        assertEquals("Manual Entry", manualAudit.reviewStatusLabel)
+        assertTrue(manualAudit.summaryOutcome!!.contains("manually"))
+    }
+
     private fun correction(
         field: String,
         evidence: JSONObject?,

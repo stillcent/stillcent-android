@@ -136,7 +136,7 @@ class ReviewAndHomeUpgradeComposeUiTest {
         composeRule.onNodeWithText("Coffee Roasters")
             .performScrollTo()
             .assertIsDisplayed()
-        composeRule.onNodeWithText("Confirm as separate transaction")
+        composeRule.onNodeWithText("Save as Separate")
             .performScrollTo()
             .assertIsDisplayed()
         composeRule.onNodeWithText("Dismiss as duplicate")
@@ -165,8 +165,8 @@ class ReviewAndHomeUpgradeComposeUiTest {
         }
 
         composeRule.onNodeWithText("Confirm your primary currency").assertIsDisplayed()
-        composeRule.onNodeWithText("Primary currency: INR").performClick()
-        composeRule.onNodeWithText("USD").performClick()
+        composeRule.onNodeWithText("Primary currency: ${com.stillcent.ui.common.CurrencyFormatter.displayLabelFor("INR")}").performClick()
+        composeRule.onNodeWithText(com.stillcent.ui.common.CurrencyFormatter.displayLabelFor("USD")).performClick()
         composeRule.onNodeWithText("Confirm USD").assertIsDisplayed().performClick()
 
         composeRule.runOnIdle {

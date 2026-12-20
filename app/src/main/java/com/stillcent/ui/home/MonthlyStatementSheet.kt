@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDropDown
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -62,6 +63,8 @@ fun MonthlyStatementSheet(
     statement: MonthlyStatementData,
     availableCurrencies: List<String> = listOf(statement.currencyCode),
     onSelectCurrency: (String) -> Unit = {},
+    onSelectCounterparty: ((String) -> Unit)? = null,
+    onSelectAccount: ((String) -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     val colors = StillCentTheme.colors
@@ -86,6 +89,8 @@ fun MonthlyStatementSheet(
             statement = statement,
             availableCurrencies = availableCurrencies,
             onSelectCurrency = onSelectCurrency,
+            onSelectCounterparty = onSelectCounterparty,
+            onSelectAccount = onSelectAccount,
             onClose = onDismiss
         )
     }
@@ -96,6 +101,8 @@ fun MonthlyStatementContent(
     statement: MonthlyStatementData,
     availableCurrencies: List<String> = listOf(statement.currencyCode),
     onSelectCurrency: (String) -> Unit = {},
+    onSelectCounterparty: ((String) -> Unit)? = null,
+    onSelectAccount: ((String) -> Unit)? = null,
     onClose: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -285,7 +292,7 @@ fun MonthlyStatementContent(
                 ) {
                     if (statement.topOutflowMerchants.isEmpty()) {
                         Text(
-                            text = "No verified outflows in this month",
+                            text = "No outflows in this month",
                             color = colors.inkMuted,
                             style = AppTypography.monoBody,
                             modifier = Modifier.padding(14.dp)
@@ -298,7 +305,23 @@ fun MonthlyStatementContent(
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             statement.topOutflowMerchants.forEach { merchant ->
-                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(DirectionBRadii.chip))
+                                        .then(
+                                            if (onSelectCounterparty != null) {
+                                                Modifier.clickable(role = Role.Button) {
+                                                    onClose()
+                                                    onSelectCounterparty(merchant.merchant)
+                                                }
+                                            } else {
+                                                Modifier
+                                            }
+                                        )
+                                        .padding(vertical = 2.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -324,6 +347,15 @@ fun MonthlyStatementContent(
                                             style = AppTypography.monoBody,
                                             maxLines = 1
                                         )
+                                        if (onSelectCounterparty != null) {
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Icon(
+                                                imageVector = Icons.Rounded.ChevronRight,
+                                                contentDescription = null,
+                                                tint = colors.inkMuted,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
                                     }
                                     Box(
                                         modifier = Modifier
@@ -375,6 +407,16 @@ fun MonthlyStatementContent(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
+                                        .then(
+                                            if (onSelectAccount != null) {
+                                                Modifier.clickable(role = Role.Button) {
+                                                    onClose()
+                                                    onSelectAccount(row.accountKey)
+                                                }
+                                            } else {
+                                                Modifier
+                                            }
+                                        )
                                         .padding(horizontal = 12.dp, vertical = 10.dp),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
@@ -394,27 +436,40 @@ fun MonthlyStatementContent(
                                         )
                                     }
                                     Spacer(modifier = Modifier.width(8.dp))
-                                    Column(horizontalAlignment = Alignment.End) {
-                                        Text(
-                                            text = CashFlowFormatters.formatAmount(
-                                                amount = if (row.outflow > 0.0) -row.outflow else 0.0,
-                                                currencyCode = statement.currencyCode,
-                                                signed = row.outflow > 0.0
-                                            ),
-                                            color = colors.inkPrimary,
-                                            style = AppTypography.monoBody,
-                                            maxLines = 1
-                                        )
-                                        if (row.inflow > 0.0) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Column(horizontalAlignment = Alignment.End) {
                                             Text(
                                                 text = CashFlowFormatters.formatAmount(
-                                                    amount = row.inflow,
+                                                    amount = if (row.outflow > 0.0) -row.outflow else 0.0,
                                                     currencyCode = statement.currencyCode,
-                                                    signed = true
+                                                    signed = row.outflow > 0.0
                                                 ),
-                                                color = colors.green,
-                                                style = AppTypography.timestamp,
+                                                color = colors.inkPrimary,
+                                                style = AppTypography.monoBody,
                                                 maxLines = 1
+                                            )
+                                            if (row.inflow > 0.0) {
+                                                Text(
+                                                    text = CashFlowFormatters.formatAmount(
+                                                        amount = row.inflow,
+                                                        currencyCode = statement.currencyCode,
+                                                        signed = true
+                                                    ),
+                                                    color = colors.green,
+                                                    style = AppTypography.timestamp,
+                                                    maxLines = 1
+                                                )
+                                            }
+                                        }
+                                        if (onSelectAccount != null) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.ChevronRight,
+                                                contentDescription = null,
+                                                tint = colors.inkMuted,
+                                                modifier = Modifier.size(16.dp)
                                             )
                                         }
                                     }

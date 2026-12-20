@@ -112,6 +112,7 @@ import com.stillcent.pipeline.AutomaticSmsProcessingActivity
 import com.stillcent.pipeline.AutomaticSmsProcessingOwner
 import com.stillcent.setup.SetupImportState
 import com.stillcent.setup.SetupImportStatus
+import com.stillcent.ui.common.CurrencyFormatter
 import com.stillcent.ui.home.CashFlowHeatmapMath.resolvedCurrency
 import com.stillcent.ui.model.ModelDownloadProgressPanel
 import com.stillcent.ui.onboarding.HistoricalSmsProcessingActivity
@@ -224,7 +225,6 @@ internal fun shouldShowBlockingSetupCard(state: HomeUiState): Boolean {
     if (state.historicalImportPreparingModel || state.historicalImportFinishing) return true
     if (state.upgradeRecommendation.isRunning) return true
     if (!setup.modelPrepared) return true
-    if (state.openReviewCount > 0) return true
     if (setup.recentProcessingNeedsAttention) return true
     if (
         manualRecentSyncAvailable(setup.status) &&
@@ -253,6 +253,8 @@ fun HomeScreen(
     activeLiveSummary: LiveEngineActiveSummary? = null,
     onInspectLiveEngine: (SmsProcessingTarget?) -> Unit = {},
     onJumpToTimeline: (String?) -> Unit = { onNavigateToTab("transactions") },
+    onJumpToCounterparty: (String) -> Unit = { onNavigateToTab("transactions") },
+    onJumpToAccount: (String) -> Unit = { onNavigateToTab("transactions") },
     viewModel: HomeViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -383,6 +385,7 @@ fun HomeScreen(
                 HomeHeaderBar(
                     primaryCurrency = state.primaryCurrency,
                     isSyncActive = activeLiveSummary != null,
+                    showSyncButton = state.bankSmsEnabled || activeLiveSummary != null,
                     onSyncClick = onSyncClick,
                     onAddClick = {
                         manualEntryError = null
@@ -391,80 +394,81 @@ fun HomeScreen(
                 )
             }
 
-            // ── Blocking / Attention Conditions (ONLY when genuinely required) ──
-            if (!state.primaryCurrencyConfirmed) {
-                item(key = "home-unconfirmed-currency-banner") {
-                    PrimaryCurrencyConfirmationBanner(
-                        selectedCurrency = state.selectedUpgradeCurrency,
-                        pendingAlertCount = state.pendingAlertCount,
-                        errorMessage = state.primaryCurrencyError,
-                        onSelectCurrency = viewModel::selectUpgradePrimaryCurrency,
-                        onConfirm = viewModel::confirmUpgradePrimaryCurrency
-                    )
-                }
-            }
-
+            // ── At most ONE operational strip/card above the heatmap (strict priority) ──
             val effectiveOpenReviewCount = maxOf(openReviewCount, state.openReviewCount)
-            if (shouldShowBlockingSetupCard(state)) {
-                item(key = "home-blocking-setup-card") {
-                    SetupImportCard(
-                        state = state.setupImportState,
-                        downloadState = state.modelDownloadState,
-                        isCancelling = state.historicalImportCancelling,
-                        isFinishing = state.historicalImportFinishing,
-                        isPreparingModel = state.historicalImportPreparingModel,
-                        modelUpgradeRunning = state.upgradeRecommendation.isRunning,
-                        smsProcessingMode = state.smsProcessingMode,
-                        setupActionsEnabled =
-                            !state.manualSmsOperationRunning &&
-                                !state.manualOperationStartPending,
-                        openReviewCount = effectiveOpenReviewCount,
-                        onAction = onSetupAction,
-                        onHowThisWorks = { showHowThisWorks = true }
-                    )
-                }
-            }
-
-            // ── Single Quiet Active Engine Strip (ONLY when active) ──
-            activeLiveSummary?.let { summary ->
-                item(key = "home-live-engine-strip") {
-                    HomeLiveEngineStrip(
-                        summary = summary,
-                        onInspect = onInspectLiveEngine
-                    )
-                }
-            }
-
-            // ── Model Upgrade Banner (ONLY when upgrade available & not dismissed) ──
             val upgradeRec = state.upgradeRecommendation
-            if (
+            val showModelUpgradeBanner =
                 state.setupImportState.modelPrepared &&
-                upgradeRec.isUpgradeAvailable &&
-                !upgradeRec.isDismissed &&
-                !state.historicalImportRunning &&
-                (!state.manualSmsOperationRunning || upgradeRec.isRunning)
-            ) {
-                item(key = "home-model-upgrade-banner") {
-                    ModelUpgradeBanner(
-                        recommendation = upgradeRec,
-                        onUpgrade = {
-                            requestNotificationThenRun { viewModel.startModelUpgrade() }
-                        },
-                        onCancel = { viewModel.cancelModelUpgrade() },
-                        onDismiss = {
-                            viewModel.dismissUpgradeBanner()
-                            coroutineScope.launch {
-                                val result = snackbarHostState.showSnackbar(
-                                    message = "You can upgrade later from Settings > On-device AI.",
-                                    actionLabel = "Open settings",
-                                    duration = SnackbarDuration.Long
-                                )
-                                if (result == SnackbarResult.ActionPerformed) {
-                                    onNavigateToTab("settings")
+                    upgradeRec.isUpgradeAvailable &&
+                    !upgradeRec.isDismissed &&
+                    !state.historicalImportRunning &&
+                    (!state.manualSmsOperationRunning || upgradeRec.isRunning)
+
+            when {
+                !state.primaryCurrencyConfirmed -> {
+                    item(key = "home-unconfirmed-currency-banner") {
+                        PrimaryCurrencyConfirmationBanner(
+                            selectedCurrency = state.selectedUpgradeCurrency,
+                            pendingAlertCount = state.pendingAlertCount,
+                            errorMessage = state.primaryCurrencyError,
+                            onSelectCurrency = viewModel::selectUpgradePrimaryCurrency,
+                            onConfirm = viewModel::confirmUpgradePrimaryCurrency
+                        )
+                    }
+                }
+
+                activeLiveSummary != null -> {
+                    item(key = "home-live-engine-strip") {
+                        HomeLiveEngineStrip(
+                            summary = activeLiveSummary,
+                            onInspect = onInspectLiveEngine
+                        )
+                    }
+                }
+
+                shouldShowBlockingSetupCard(state) -> {
+                    item(key = "home-blocking-setup-card") {
+                        SetupImportCard(
+                            state = state.setupImportState,
+                            downloadState = state.modelDownloadState,
+                            isCancelling = state.historicalImportCancelling,
+                            isFinishing = state.historicalImportFinishing,
+                            isPreparingModel = state.historicalImportPreparingModel,
+                            modelUpgradeRunning = state.upgradeRecommendation.isRunning,
+                            smsProcessingMode = state.smsProcessingMode,
+                            setupActionsEnabled =
+                                !state.manualSmsOperationRunning &&
+                                    !state.manualOperationStartPending,
+                            openReviewCount = effectiveOpenReviewCount,
+                            onAction = onSetupAction,
+                            onHowThisWorks = { showHowThisWorks = true }
+                        )
+                    }
+                }
+
+                showModelUpgradeBanner -> {
+                    item(key = "home-model-upgrade-banner") {
+                        ModelUpgradeBanner(
+                            recommendation = upgradeRec,
+                            onUpgrade = {
+                                requestNotificationThenRun { viewModel.startModelUpgrade() }
+                            },
+                            onCancel = { viewModel.cancelModelUpgrade() },
+                            onDismiss = {
+                                viewModel.dismissUpgradeBanner()
+                                coroutineScope.launch {
+                                    val result = snackbarHostState.showSnackbar(
+                                        message = "You can upgrade later from Settings > On-device AI.",
+                                        actionLabel = "Open settings",
+                                        duration = SnackbarDuration.Long
+                                    )
+                                    if (result == SnackbarResult.ActionPerformed) {
+                                        onNavigateToTab("settings")
+                                    }
                                 }
                             }
-                        }
-                    )
+                        )
+                    }
                 }
             }
 
@@ -494,12 +498,21 @@ fun HomeScreen(
             item(key = "home-activity-feed") {
                 HomeActivitySection(
                     heatmapState = state.heatmapState,
+                    totalTransactionCount = state.totalTransactionCount,
+                    showManageAlertCapture =
+                        (!state.notificationAccessGranted && !state.bankSmsEnabled) ||
+                            state.setupImportState.modelPrepared,
                     onJumpToTimeline = {
                         if (state.heatmapState.timelineJump.enabled) {
                             onJumpToTimeline(state.heatmapState.timelineJump.targetIsoDate)
                         }
                     },
-                    onTransactionClick = viewModel::selectTransaction
+                    onTransactionClick = viewModel::selectTransaction,
+                    onAddManualClick = {
+                        manualEntryError = null
+                        showManualEntrySheet = true
+                    },
+                    onOpenSettings = { onNavigateToTab("settings") }
                 )
             }
         }
@@ -517,6 +530,8 @@ fun HomeScreen(
                 statement = statement,
                 availableCurrencies = state.heatmapState.availableCurrencies,
                 onSelectCurrency = viewModel::selectCurrency,
+                onSelectCounterparty = onJumpToCounterparty,
+                onSelectAccount = onJumpToAccount,
                 onDismiss = viewModel::closeMonthStatement
             )
         }
@@ -540,6 +555,7 @@ fun HomeScreen(
                 onDelete = {
                     viewModel.deleteTransaction(selectedHomeTx.id)
                 },
+                onLoadAuditDetails = viewModel::loadAuditDetails,
                 onDismiss = { viewModel.selectTransaction(null) }
             )
         }
@@ -699,6 +715,7 @@ fun HomeHeaderBar(
     isSyncActive: Boolean,
     onSyncClick: () -> Unit,
     modifier: Modifier = Modifier,
+    showSyncButton: Boolean = true,
     onAddClick: (() -> Unit)? = null
 ) {
     val colors = StillCentTheme.colors
@@ -766,37 +783,39 @@ fun HomeHeaderBar(
                 }
             }
 
-            Surface(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(DirectionBRadii.chip))
-                    .clickable(role = Role.Button, onClick = onSyncClick)
-                    .testTag("home-sync-button"),
-                color = colors.surface,
-                shape = RoundedCornerShape(DirectionBRadii.chip),
-                border = BorderStroke(DirectionBRadii.hairline, colors.rule),
-                tonalElevation = 0.dp,
-                shadowElevation = 0.dp
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+            if (showSyncButton) {
+                Surface(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(DirectionBRadii.chip))
+                        .clickable(role = Role.Button, onClick = onSyncClick)
+                        .testTag("home-sync-button"),
+                    color = colors.surface,
+                    shape = RoundedCornerShape(DirectionBRadii.chip),
+                    border = BorderStroke(DirectionBRadii.hairline, colors.rule),
+                    tonalElevation = 0.dp,
+                    shadowElevation = 0.dp
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Sync,
-                        contentDescription = if (isSyncActive) "Inspect live sync" else "Sync recent alerts",
-                        tint = if (isSyncActive) colors.vermilion else colors.inkPrimary,
-                        modifier = Modifier.size(15.dp)
-                    )
-                    Text(
-                        text = "Sync",
-                        color = colors.inkPrimary,
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            fontFamily = MaterialTheme.typography.bodySmall.fontFamily,
-                            fontWeight = FontWeight.Medium
-                        ),
-                        maxLines = 1
-                    )
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Sync,
+                            contentDescription = if (isSyncActive) "Inspect live sync" else "Sync recent alerts",
+                            tint = if (isSyncActive) colors.vermilion else colors.inkPrimary,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Text(
+                            text = "Sync",
+                            color = colors.inkPrimary,
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontFamily = MaterialTheme.typography.bodySmall.fontFamily,
+                                fontWeight = FontWeight.Medium
+                            ),
+                            maxLines = 1
+                        )
+                    }
                 }
             }
         }
@@ -811,9 +830,9 @@ fun HomeNeedsReviewStrip(
 ) {
     val colors = StillCentTheme.colors
     val title = if (openReviewCount == 1) {
-        "1 alert needs review"
+        "1 transaction to confirm"
     } else {
-        "$openReviewCount alerts need review"
+        "$openReviewCount transactions to confirm"
     }
 
     Surface(
@@ -856,7 +875,7 @@ fun HomeNeedsReviewStrip(
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = "Tap words in source alert to ground fields",
+                        text = "Quick check before they're saved",
                         color = colors.inkMuted,
                         style = MaterialTheme.typography.labelSmall.copy(
                             fontFamily = MaterialTheme.typography.bodySmall.fontFamily
@@ -893,7 +912,11 @@ fun HomeActivitySection(
     heatmapState: CashFlowHeatmapState,
     onJumpToTimeline: () -> Unit,
     onTransactionClick: (Transaction) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    totalTransactionCount: Int = heatmapState.activityEntries.size,
+    showManageAlertCapture: Boolean = false,
+    onAddManualClick: (() -> Unit)? = null,
+    onOpenSettings: (() -> Unit)? = null
 ) {
     val colors = StillCentTheme.colors
     val today = remember(heatmapState.todayIso) {
@@ -963,24 +986,88 @@ fun HomeActivitySection(
             shadowElevation = 0.dp
         ) {
             if (heatmapState.activityEntries.isEmpty()) {
-                val emptyCopy = if (heatmapState.selectedDayIso != null) {
-                    "No verified entries on this day"
+                val showGetStarted =
+                    heatmapState.selectedDayIso == null &&
+                        totalTransactionCount == 0 &&
+                        onAddManualClick != null
+                if (showGetStarted) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp)
+                            .testTag("home-get-started-card"),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = "GET STARTED",
+                                color = colors.inkMuted,
+                                style = AppTypography.eyebrow
+                            )
+                            Text(
+                                text = "Your ledger is ready",
+                                color = colors.inkPrimary,
+                                style = MaterialTheme.typography.titleSmall.copy(
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            )
+                            Text(
+                                text = "Payment alerts appear here automatically, or you can log an entry manually right away.",
+                                color = colors.inkMuted,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                        Button(
+                            onClick = onAddManualClick,
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(DirectionBRadii.row),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = colors.inkPrimary,
+                                contentColor = colors.canvas
+                            )
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Add,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Add Your First Entry")
+                        }
+                        if (showManageAlertCapture && onOpenSettings != null) {
+                            OutlinedButton(
+                                onClick = onOpenSettings,
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(DirectionBRadii.row),
+                                border = BorderStroke(DirectionBRadii.hairline, colors.ruleStrong),
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    contentColor = colors.inkPrimary
+                                )
+                            ) {
+                                Text("Manage Alert Capture")
+                            }
+                        }
+                    }
                 } else {
-                    "No verified transactions yet"
-                }
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 32.dp, horizontal = 16.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = emptyCopy,
-                        color = colors.inkMuted,
-                        style = AppTypography.monoBody,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.testTag("home-activity-empty")
-                    )
+                    val emptyCopy = if (heatmapState.selectedDayIso != null) {
+                        "No transactions on this day"
+                    } else {
+                        "No transactions yet"
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 32.dp, horizontal = 16.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = emptyCopy,
+                            color = colors.inkMuted,
+                            style = AppTypography.monoBody,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.testTag("home-activity-empty")
+                        )
+                    }
                 }
             } else {
                 Column(modifier = Modifier.fillMaxWidth()) {
@@ -1144,7 +1231,7 @@ internal fun PrimaryCurrencyConfirmationBanner(
                     border = BorderStroke(DirectionBRadii.hairline, colors.ruleStrong),
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.inkPrimary)
                 ) {
-                    Text("Primary currency: $selectedCurrency")
+                    Text("Primary currency: ${CurrencyFormatter.displayLabelFor(selectedCurrency)}")
                 }
                 DropdownMenu(
                     expanded = expanded,
@@ -1153,7 +1240,7 @@ internal fun PrimaryCurrencyConfirmationBanner(
                 ) {
                     ProcessingConfigurationRepository.SUPPORTED.sorted().forEach { code ->
                         DropdownMenuItem(
-                            text = { Text(code, color = colors.inkPrimary) },
+                            text = { Text(CurrencyFormatter.displayLabelFor(code), color = colors.inkPrimary) },
                             onClick = {
                                 expanded = false
                                 onSelectCurrency(code)

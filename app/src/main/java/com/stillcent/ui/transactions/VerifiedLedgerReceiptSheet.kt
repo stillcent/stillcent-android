@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -32,6 +33,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -39,6 +41,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -51,6 +54,7 @@ import androidx.compose.ui.unit.sp
 import com.stillcent.data.model.Account
 import com.stillcent.data.model.Transaction
 import com.stillcent.data.model.TransactionType
+import com.stillcent.data.repository.TransactionAuditDetails
 import com.stillcent.ui.home.CashFlowFormatters
 import com.stillcent.ui.home.CashFlowHeatmapMath.resolvedCurrency
 import com.stillcent.ui.theme.AppTypography
@@ -69,10 +73,27 @@ fun VerifiedLedgerReceiptSheet(
     primaryCurrency: String,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onLoadAuditDetails: (suspend (Transaction) -> TransactionAuditDetails)? = null
 ) {
     val colors = StillCentTheme.colors
     var showDeleteConfirm by remember(transaction.id) { mutableStateOf(false) }
+    var showProcessingDetails by remember(transaction.id) { mutableStateOf(false) }
+    var auditDetails by remember(transaction.id) { mutableStateOf<TransactionAuditDetails?>(null) }
+    var auditLoading by remember(transaction.id) { mutableStateOf(false) }
+
+    LaunchedEffect(showProcessingDetails, transaction.id) {
+        if (showProcessingDetails && auditDetails == null) {
+            if (onLoadAuditDetails != null) {
+                auditLoading = true
+                auditDetails = runCatching { onLoadAuditDetails(transaction) }
+                    .getOrElse { fallbackTransactionAuditDetails(transaction) }
+                auditLoading = false
+            } else {
+                auditDetails = fallbackTransactionAuditDetails(transaction)
+            }
+        }
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -96,7 +117,18 @@ fun VerifiedLedgerReceiptSheet(
             primaryCurrency = primaryCurrency,
             onEdit = onEdit,
             onRequestDelete = { showDeleteConfirm = true },
+            onOpenProcessingDetails = { showProcessingDetails = true },
             onClose = onDismiss
+        )
+    }
+
+    if (showProcessingDetails) {
+        ProcessingDetailsSheet(
+            auditDetails = auditDetails,
+            accounts = accounts,
+            primaryCurrency = primaryCurrency,
+            isLoading = auditLoading,
+            onDismiss = { showProcessingDetails = false }
         )
     }
 
@@ -154,6 +186,7 @@ fun VerifiedLedgerReceiptContent(
     onEdit: () -> Unit,
     onRequestDelete: () -> Unit,
     onClose: () -> Unit,
+    onOpenProcessingDetails: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val colors = StillCentTheme.colors
@@ -171,11 +204,12 @@ fun VerifiedLedgerReceiptContent(
             .atZone(ZoneId.systemDefault())
             .format(DateTimeFormatter.ofPattern("yyyy-MM-dd · HH:mm", Locale.US))
     }
-    val extractionLabel = when {
-        transaction.isEdited -> "Edited · Grounded"
-        !transaction.slmModelName.isNullOrBlank() -> "On-device · ${transaction.slmModelName}"
-        else -> "On-device · Verified"
-    }
+    val primaryLinked = transaction.linkedSources.firstOrNull()
+    val capturedViaLabel = formatReceiptChannelLabel(
+        channel = primaryLinked?.sourceChannel ?: transaction.sourceChannel,
+        appDisplayName = primaryLinked?.sourceAppDisplayName,
+        sender = primaryLinked?.sender ?: transaction.sender
+    )
 
     Column(
         modifier = modifier
@@ -193,9 +227,9 @@ fun VerifiedLedgerReceiptContent(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "VERIFIED LEDGER RECEIPT",
-                color = colors.inkMuted,
-                style = AppTypography.eyebrow,
+                text = "Receipt",
+                color = colors.inkPrimary,
+                style = AppTypography.titleSmallBold.copy(fontSize = 17.sp),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
@@ -323,16 +357,53 @@ fun VerifiedLedgerReceiptContent(
                     )
                     HorizontalDivider(thickness = DirectionBRadii.hairline, color = colors.rule)
                     ReceiptMetaRow(
-                        label = "Timestamp",
+                        label = "Date & Time",
                         value = timestampText,
                         valueColor = colors.inkPrimary
                     )
                     HorizontalDivider(thickness = DirectionBRadii.hairline, color = colors.rule)
-                    ReceiptMetaRow(
-                        label = "Extraction",
-                        value = extractionLabel,
-                        valueColor = colors.green
-                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Captured via",
+                            color = colors.inkMuted,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (transaction.isEdited) {
+                                Box(
+                                    modifier = Modifier
+                                        .background(
+                                            colors.amberSoft.compositeOver(colors.surface),
+                                            RoundedCornerShape(DirectionBRadii.chip)
+                                        )
+                                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                                ) {
+                                    Text(
+                                        text = "Edited",
+                                        color = colors.amber,
+                                        style = AppTypography.eyebrowBold.copy(fontSize = 9.sp)
+                                    )
+                                }
+                            }
+                            Text(
+                                text = capturedViaLabel,
+                                color = colors.inkPrimary,
+                                style = AppTypography.monoBody.copy(fontSize = 12.sp),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
                 }
             }
 
@@ -341,9 +412,9 @@ fun VerifiedLedgerReceiptContent(
                 val linkedSources = transaction.linkedSources
                 Text(
                     text = if (linkedSources.size > 1) {
-                        "LINKED SOURCES (${linkedSources.size}) · LOCAL EVIDENCE"
+                        "ORIGINAL ALERTS (${linkedSources.size})"
                     } else {
-                        "SOURCE ALERT · LOCAL EVIDENCE"
+                        "ORIGINAL ALERT"
                     },
                     color = colors.inkMuted,
                     style = AppTypography.eyebrow,
@@ -477,6 +548,44 @@ fun VerifiedLedgerReceiptContent(
                 }
             }
 
+            // ── Quiet Processing & Audit Details Entry ──
+            if (onOpenProcessingDetails != null) {
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(DirectionBRadii.row))
+                        .clickable(role = Role.Button, onClick = onOpenProcessingDetails)
+                        .testTag("open-processing-details"),
+                    color = colors.surfaceRecessed,
+                    shape = RoundedCornerShape(DirectionBRadii.row),
+                    border = BorderStroke(DirectionBRadii.hairline, colors.rule),
+                    tonalElevation = 0.dp,
+                    shadowElevation = 0.dp
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 11.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Processing & Audit Details",
+                            color = colors.inkMuted,
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                fontWeight = FontWeight.Medium
+                            )
+                        )
+                        Icon(
+                            imageVector = Icons.Rounded.ChevronRight,
+                            contentDescription = null,
+                            tint = colors.inkMuted,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+            }
+
             // ── Destructive Delete Action ──
             Surface(
                 modifier = Modifier
@@ -561,4 +670,22 @@ internal fun formatReceiptChannelLabel(
             if (cleanSender.isNotBlank()) "Bank SMS · $cleanSender" else "Bank SMS · Local"
         }
     }
+}
+
+private fun fallbackTransactionAuditDetails(transaction: Transaction): TransactionAuditDetails {
+    val isManual = transaction.sourceChannel.equals("manual", ignoreCase = true)
+    return TransactionAuditDetails(
+        transaction = transaction,
+        reviewStatusLabel = when {
+            isManual -> "Manual Entry"
+            transaction.isEdited -> "Edited"
+            else -> "Saved"
+        },
+        summaryOutcome = when {
+            isManual -> "You added this transaction manually. It is stored only on this device."
+            transaction.isEdited -> "Saved to your ledger and updated with your corrections on this device."
+            else -> "Stored securely in your encrypted local ledger on this device."
+        },
+        isManualEntry = isManual
+    )
 }

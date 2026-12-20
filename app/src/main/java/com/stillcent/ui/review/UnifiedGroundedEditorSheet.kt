@@ -82,9 +82,9 @@ fun UnifiedGroundedEditorSheet(
         "Cancel"
     },
     primaryActionLabel: String = if (draft.mode == GroundedEditorMode.REVIEW) {
-        "Save Grounded Entry"
+        "Confirm & Save"
     } else {
-        "Save Corrections"
+        "Save Changes"
     },
     canSubmit: Boolean = if (draft.mode == GroundedEditorMode.REVIEW) {
         draft.canSubmitReview()
@@ -145,9 +145,9 @@ fun UnifiedGroundedEditorContent(
         "Cancel"
     },
     primaryActionLabel: String = if (draft.mode == GroundedEditorMode.REVIEW) {
-        "Save Grounded Entry"
+        "Confirm & Save"
     } else {
-        "Save Corrections"
+        "Save Changes"
     },
     canSubmit: Boolean = if (draft.mode == GroundedEditorMode.REVIEW) {
         draft.canSubmitReview()
@@ -184,7 +184,7 @@ fun UnifiedGroundedEditorContent(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = if (isEdit) "EDIT GROUNDED FIELDS" else "GROUNDED WORD REVIEW",
+                    text = if (isEdit) "EDIT TRANSACTION" else "QUICK CHECK",
                     color = colors.vermilion,
                     style = AppTypography.eyebrowBold,
                     maxLines = 1,
@@ -250,9 +250,9 @@ fun UnifiedGroundedEditorContent(
             ) {
                 Text(
                     text = if (isEdit) {
-                        "Select a field below and tap words in the source alert to update this saved transaction."
+                        "Select a detail below and tap words in the alert to update this transaction."
                     } else {
-                        "Why review: ${draft.reasonSummary?.ifBlank { "Needs confirmation before saving." } ?: "Needs confirmation before saving."}"
+                        "Why check: ${draft.reasonSummary?.ifBlank { "Needs confirmation before saving." } ?: "Needs confirmation before saving."}"
                     },
                     color = colors.inkMuted,
                     style = MaterialTheme.typography.bodySmall,
@@ -265,7 +265,7 @@ fun UnifiedGroundedEditorContent(
             // ── Step 1: 2x2 Field Selector Switches ──
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = "1 · SELECT FIELD TO ASSIGN",
+                    text = "1 · SELECT A DETAIL TO FIX",
                     color = colors.inkMuted,
                     style = AppTypography.eyebrow
                 )
@@ -361,12 +361,12 @@ fun UnifiedGroundedEditorContent(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "2 · TAP WORDS IN SOURCE ALERT",
+                        text = "2 · TAP WORDS IN THE ALERT",
                         color = colors.inkMuted,
                         style = AppTypography.eyebrow
                     )
                     Text(
-                        text = "Assigning: ${draft.activeField.label.lowercase()}",
+                        text = "Editing: ${draft.activeField.label.lowercase()}",
                         color = fieldAccentColor(draft.activeField, colors),
                         style = AppTypography.eyebrowBold,
                         maxLines = 1
