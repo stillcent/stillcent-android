@@ -34,16 +34,22 @@ class SmsRepository @Inject constructor(
     fun fetchHistory(
         daysBack: Int,
         limit: Int = 500,
-        maxDate: Long = System.currentTimeMillis()
+        maxDate: Long = System.currentTimeMillis(),
+        minDate: Long? = null
     ): List<SmsReader.SmsMessage> {
         require(daysBack > 0) { "History window must be positive" }
         require(limit > 0) { "History query limit must be positive" }
-        val minDate = (
+        val windowMinDate = (
             maxDate - TimeUnit.DAYS.toMillis(daysBack.toLong())
         ).coerceAtLeast(0L)
+        val effectiveMinDate = if (minDate != null) {
+            maxOf(windowMinDate, minDate)
+        } else {
+            windowMinDate
+        }
         return smsReader.fetchInbox(
             SmsReader.SmsFilter(
-                minDate = minDate,
+                minDate = effectiveMinDate,
                 maxDate = maxDate,
                 limit = limit
             )
@@ -84,6 +90,13 @@ interface SmsWorkScheduler {
      * death. Implementations must enqueue by opaque key only.
      */
     suspend fun reconcilePendingAutomaticWork()
+
+    /**
+     * Promotes any pending manual-origin alert candidates (such as notifications
+     * captured while in Manual or Daily mode) to automatic origin and enqueues
+     * them for immediate parsing when Instant mode is enabled.
+     */
+    suspend fun drainPendingManualCandidates() {}
 
     suspend fun scheduleSmsParsing(
         address: String,

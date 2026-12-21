@@ -166,10 +166,14 @@ internal suspend fun executeDailySyncPromptCheck(
                 scanWindowDays = scanWindowDays,
                 nowMillis = nowMillis()
             )
+            val liveSmsMinDate = alertSourcePreferences
+                ?.liveSmsSyncStartMillis()
+                ?.takeIf { it > 0L && !setupState.hasVerifiedCoverage }
             val rawMessages = smsRepository.fetchHistory(
                 daysBack = scanWindowDays,
                 limit = Int.MAX_VALUE,
-                maxDate = providerMaxDate
+                maxDate = providerMaxDate,
+                minDate = liveSmsMinDate
             )
             for (message in rawMessages) {
                 if (

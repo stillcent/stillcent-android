@@ -31,6 +31,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -38,6 +39,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -176,6 +178,7 @@ fun SettingsScreen(
         onRequestErase = { showEraseConfirmation = true },
         onAppNotificationsCaptureChange = viewModel::setAppNotificationsEnabled,
         onBankSmsEnabledChange = viewModel::setBankSmsEnabled,
+        onImportPastSms = viewModel::startPastSmsImport,
         onOpenNotificationListenerSettings = {
             context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
         },
@@ -276,6 +279,7 @@ internal fun SettingsScreenContent(
     onRequestErase: () -> Unit = {},
     onAppNotificationsCaptureChange: (Boolean) -> Unit = {},
     onBankSmsEnabledChange: (Boolean) -> Unit = {},
+    onImportPastSms: () -> Unit = {},
     onOpenNotificationListenerSettings: () -> Unit = {},
     onOpenMonitoredApps: () -> Unit = {},
     onRequestListenerRebind: () -> Unit = {},
@@ -352,6 +356,7 @@ internal fun SettingsScreenContent(
             onOpenAppSettings = onOpenAppSettings,
             onAppNotificationsCaptureChange = onAppNotificationsCaptureChange,
             onBankSmsEnabledChange = onBankSmsEnabledChange,
+            onImportPastSms = onImportPastSms,
             onOpenNotificationListenerSettings = onOpenNotificationListenerSettings,
             onOpenMonitoredApps = onOpenMonitoredApps,
             onRequestListenerRebind = onRequestListenerRebind
@@ -662,6 +667,7 @@ private fun AlertCaptureAndSyncGroup(
     onOpenAppSettings: () -> Unit,
     onAppNotificationsCaptureChange: (Boolean) -> Unit = {},
     onBankSmsEnabledChange: (Boolean) -> Unit = {},
+    onImportPastSms: () -> Unit = {},
     onOpenNotificationListenerSettings: () -> Unit = {},
     onOpenMonitoredApps: () -> Unit = {},
     onRequestListenerRebind: () -> Unit = {}
@@ -806,6 +812,24 @@ private fun AlertCaptureAndSyncGroup(
                     colors = directionBSwitchColors(),
                     modifier = Modifier.testTag("settings-bank-sms-switch")
                 )
+            }
+            if (state.bankSmsEnabled && state.readSmsPermissionGranted) {
+                OutlinedButton(
+                    onClick = onImportPastSms,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("settings-import-past-sms-button"),
+                    shape = RoundedCornerShape(DirectionBRadii.row),
+                    border = BorderStroke(DirectionBRadii.hairline, colors.ruleStrong),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        contentColor = colors.inkPrimary
+                    )
+                ) {
+                    Text(
+                        text = "Import Past Bank SMS",
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                }
             }
         }
 

@@ -780,6 +780,43 @@ class SmsWorkSchedulerImpl @Inject internal constructor(
         }
     }
 
+    override suspend fun drainPendingManualCandidates() {
+        val preferences = context.getSharedPreferences(
+            ".app_settings",
+            Context.MODE_PRIVATE
+        )
+        val candidateKeys =
+            automaticProcessingPreferences.withConsistencyBoundary { enabled ->
+                if (!enabled || !isOnboardingCompleteForSmsWork(preferences)) {
+                    emptyList()
+                } else {
+                    ingestionRepository.promotePendingManualToAutomatic()
+                }
+            }
+        if (candidateKeys.isEmpty()) {
+            return
+        }
+
+        for (candidateKey in candidateKeys) {
+            val shouldContinue =
+                automaticProcessingPreferences.withConsistencyBoundary { enabled ->
+                    if (!enabled) {
+                        discardPendingAutomaticCandidatesAndNotifications(
+                            context = context,
+                            admissionGate = admissionGate,
+                            ingestionRepository = ingestionRepository
+                        )
+                        false
+                    } else {
+                        enqueueCandidate(candidateKey)
+                    }
+                }
+            if (!shouldContinue) {
+                return
+            }
+        }
+    }
+
     private fun enqueueCandidate(candidateKey: String): Boolean {
         val request = OneTimeWorkRequestBuilder<SmsParserWorker>()
             .setInputData(

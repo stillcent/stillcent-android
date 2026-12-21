@@ -202,6 +202,12 @@ class OnboardingService : Service() {
                 0
             )
             ?.takeIf { it > 0 }
+        val runHistoricalSmsScan = intent
+            ?.getBooleanExtra(
+                OnboardingSyncManager.EXTRA_RUN_HISTORICAL_SMS_SCAN,
+                false
+            )
+            ?: false
 
         Log.i(TAG, "Starting $runPurpose for SLM: ${slm.name}")
 
@@ -327,7 +333,8 @@ class OnboardingService : Service() {
                         runId = runId,
                         runPurpose = runPurpose,
                         coveredHistoryWindowDays = coveredHistoryWindowDays,
-                        resumeHistoryWindowDays = resumeHistoryWindowDays
+                        resumeHistoryWindowDays = resumeHistoryWindowDays,
+                        runHistoricalSmsScan = runHistoricalSmsScan
                     )
                 } catch (e: CancellationException) {
                     Log.i(TAG, "Onboarding workflow cancelled")
@@ -896,10 +903,24 @@ class OnboardingService : Service() {
                 return@settlement
             }
 
+            val onboardingAlreadyCompleted = getSharedPreferences(
+                ".app_settings",
+                Context.MODE_PRIVATE
+            ).getBoolean("onboarding_completed", false)
             var pausePersistenceFailed = false
             val durablePause = try {
                 setupImportStore.update { state ->
-                    pauseHistoricalImportForUser(state)
+                    if (onboardingAlreadyCompleted) {
+                        state.copy(
+                            status = SetupImportStatus.READY,
+                            activeScanWindowDays = null,
+                            activeScanProviderMaxDateMillis = null,
+                            pauseReason = null,
+                            actionableError = null
+                        )
+                    } else {
+                        pauseHistoricalImportForUser(state)
+                    }
                 }
             } catch (error: Exception) {
                 pausePersistenceFailed = true
@@ -922,6 +943,11 @@ class OnboardingService : Service() {
                     title = "SMS Processing Stopped",
                     text =
                         "Completed saves remain. Reopen the app before resuming."
+                )
+            } else if (onboardingAlreadyCompleted) {
+                showTerminalNotification(
+                    title = "SMS Import Stopped",
+                    text = "Completed saves remain on this device."
                 )
             } else if (userPausePublished) {
                 showTerminalNotification(
@@ -993,7 +1019,8 @@ class OnboardingService : Service() {
         runId: String,
         runPurpose: OnboardingSyncManager.RunPurpose,
         coveredHistoryWindowDays: Int?,
-        resumeHistoryWindowDays: Int?
+        resumeHistoryWindowDays: Int?,
+        runHistoricalSmsScan: Boolean
     ) {
         val destFile = getModelFile(slm)
 
@@ -1115,7 +1142,8 @@ class OnboardingService : Service() {
                     slm = slm,
                     runId = runId,
                     coveredHistoryWindowDays = coveredHistoryWindowDays,
-                    resumeHistoryWindowDays = resumeHistoryWindowDays
+                    resumeHistoryWindowDays = resumeHistoryWindowDays,
+                    runHistoricalSmsScan = runHistoricalSmsScan
                 )
             }
             OnboardingSyncManager.RunPurpose.MODEL_UPGRADE -> {
@@ -1224,7 +1252,8 @@ class OnboardingService : Service() {
         slm: SlmTier,
         runId: String,
         coveredHistoryWindowDays: Int?,
-        resumeHistoryWindowDays: Int?
+        resumeHistoryWindowDays: Int?,
+        runHistoricalSmsScan: Boolean
     ) {
         val logs = mutableListOf<String>()
 
@@ -1322,9 +1351,12 @@ class OnboardingService : Service() {
             // Persist the completed preparation independently, then gate the
             // provider-reading phase before claiming that scanning has begun.
             setupImportStore.update { it.copy(modelPrepared = true) }
-            if (!alertSourcePreferences.bankSmsEnabled.value) {
-                addLog("Global alerts mode active (Bank SMS off); harvesting active notifications...")
-                notificationIngestionBridge.harvestActiveNotifications(forceManualSyncOnly = false)
+            if (!runHistoricalSmsScan || !alertSourcePreferences.bankSmsEnabled.value) {
+                if (alertSourcePreferences.appNotificationsEnabled.value) {
+                    addLog("Model ready; harvesting active notifications...")
+                    notificationIngestionBridge.harvestActiveNotifications(forceManualSyncOnly = false)
+                }
+                alertSourcePreferences.recordLiveSmsSyncStartIfUnset(System.currentTimeMillis())
                 setupImportStore.update {
                     it.copy(
                         status = SetupImportStatus.READY,

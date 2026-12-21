@@ -397,6 +397,13 @@ fun HomeScreen(
             // ── At most ONE operational strip/card above the heatmap (strict priority) ──
             val effectiveOpenReviewCount = maxOf(openReviewCount, state.openReviewCount)
             val upgradeRec = state.upgradeRecommendation
+            val showPendingSyncStrip =
+                state.waitingSyncAlertCount > 0 &&
+                    !state.manualSmsOperationRunning &&
+                    !state.manualOperationStartPending &&
+                    !state.historicalImportRunning &&
+                    manualRecentSyncAvailable(state.setupImportState.status) &&
+                    state.setupImportState.modelPrepared
             val showModelUpgradeBanner =
                 state.setupImportState.modelPrepared &&
                     upgradeRec.isUpgradeAvailable &&
@@ -442,6 +449,17 @@ fun HomeScreen(
                             openReviewCount = effectiveOpenReviewCount,
                             onAction = onSetupAction,
                             onHowThisWorks = { showHowThisWorks = true }
+                        )
+                    }
+                }
+
+                showPendingSyncStrip -> {
+                    item(key = "home-pending-sync-strip") {
+                        HomePendingSyncStrip(
+                            waitingCount = state.waitingSyncAlertCount,
+                            onSyncNow = {
+                                requestNotificationThenRun { viewModel.startSync() }
+                            }
                         )
                     }
                 }
@@ -502,6 +520,16 @@ fun HomeScreen(
                     showManageAlertCapture =
                         (!state.notificationAccessGranted && !state.bankSmsEnabled) ||
                             state.setupImportState.modelPrepared,
+                    showImportPastSms =
+                        state.bankSmsEnabled &&
+                            state.setupImportState.modelPrepared &&
+                            !state.setupImportState.hasVerifiedCoverage &&
+                            !state.historicalImportRunning &&
+                            !state.manualSmsOperationRunning &&
+                            !state.manualOperationStartPending,
+                    onImportPastSms = {
+                        requestNotificationThenRun { viewModel.scanOlderMessages() }
+                    },
                     onJumpToTimeline = {
                         if (state.heatmapState.timelineJump.enabled) {
                             onJumpToTimeline(state.heatmapState.timelineJump.targetIsoDate)
@@ -823,6 +851,91 @@ fun HomeHeaderBar(
 }
 
 @Composable
+fun HomePendingSyncStrip(
+    waitingCount: Int,
+    onSyncNow: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = StillCentTheme.colors
+    val title = if (waitingCount == 1) {
+        "1 new alert ready"
+    } else {
+        "$waitingCount new alerts ready"
+    }
+
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("home-pending-sync-strip"),
+        color = colors.surface,
+        shape = RoundedCornerShape(DirectionBRadii.row),
+        border = BorderStroke(DirectionBRadii.hairline, colors.rule),
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(9.dp)
+                        .background(colors.amber, CircleShape)
+                )
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(
+                        text = title,
+                        color = colors.inkPrimary,
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontWeight = FontWeight.Medium
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "Tap to update your ledger",
+                        color = colors.inkMuted,
+                        style = MaterialTheme.typography.bodySmall,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.width(10.dp))
+            Surface(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(DirectionBRadii.chip))
+                    .clickable(role = Role.Button, onClick = onSyncNow)
+                    .testTag("home-pending-sync-now-button"),
+                color = colors.vermilion,
+                shape = RoundedCornerShape(DirectionBRadii.chip),
+                tonalElevation = 0.dp,
+                shadowElevation = 0.dp
+            ) {
+                Text(
+                    text = "Sync Now",
+                    color = colors.canvas,
+                    style = AppTypography.eyebrowBold,
+                    maxLines = 1,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
 fun HomeNeedsReviewStrip(
     openReviewCount: Int,
     onClick: () -> Unit,
@@ -915,7 +1028,9 @@ fun HomeActivitySection(
     modifier: Modifier = Modifier,
     totalTransactionCount: Int = heatmapState.activityEntries.size,
     showManageAlertCapture: Boolean = false,
+    showImportPastSms: Boolean = false,
     onAddManualClick: (() -> Unit)? = null,
+    onImportPastSms: (() -> Unit)? = null,
     onOpenSettings: (() -> Unit)? = null
 ) {
     val colors = StillCentTheme.colors
@@ -1033,6 +1148,21 @@ fun HomeActivitySection(
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text("Add Your First Entry")
+                        }
+                        if (showImportPastSms && onImportPastSms != null) {
+                            OutlinedButton(
+                                onClick = onImportPastSms,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("home-import-past-sms-button"),
+                                shape = RoundedCornerShape(DirectionBRadii.row),
+                                border = BorderStroke(DirectionBRadii.hairline, colors.ruleStrong),
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    contentColor = colors.inkPrimary
+                                )
+                            ) {
+                                Text("Import Last 7 Days of SMS")
+                            }
                         }
                         if (showManageAlertCapture && onOpenSettings != null) {
                             OutlinedButton(

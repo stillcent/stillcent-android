@@ -118,6 +118,14 @@ class AlertSourcePreferences internal constructor(
         preferences.edit().putBoolean(KEY_INITIAL_NOTIFICATION_HARVEST_DONE, true).apply()
     }
 
+    fun liveSmsSyncStartMillis(): Long =
+        preferences.getLong(KEY_LIVE_SMS_SYNC_START_MILLIS, 0L)
+
+    fun recordLiveSmsSyncStartIfUnset(timestampMillis: Long) {
+        if (timestampMillis <= 0L || liveSmsSyncStartMillis() > 0L) return
+        preferences.edit().putLong(KEY_LIVE_SMS_SYNC_START_MILLIS, timestampMillis).commit()
+    }
+
     fun resetForLocalErase() {
         preferences.edit()
             .remove(KEY_BANK_SMS_ENABLED)
@@ -125,6 +133,7 @@ class AlertSourcePreferences internal constructor(
             .remove(KEY_APP_NOTIFICATIONS_ENABLED)
             .remove(KEY_SENSITIVE_REDACTION_COUNT)
             .remove(KEY_INITIAL_NOTIFICATION_HARVEST_DONE)
+            .remove(KEY_LIVE_SMS_SYNC_START_MILLIS)
             .commit()
         _bankSmsEnabled.value = defaultBankSmsEnabled
         _appNotificationsEnabled.value = true
@@ -151,6 +160,7 @@ class AlertSourcePreferences internal constructor(
         const val KEY_LOCAL_FINANCIAL_ERASE_PENDING = "local_financial_erase_pending"
         const val KEY_ONBOARDING_COMPLETED = "onboarding_completed"
         const val KEY_INITIAL_NOTIFICATION_HARVEST_DONE = "initial_notification_harvest_done"
+        const val KEY_LIVE_SMS_SYNC_START_MILLIS = "live_sms_sync_start_millis"
 
         internal fun computeDefaultBankSmsEnabled(locale: Locale = Locale.getDefault()): Boolean {
             val currencyCode = runCatching { Currency.getInstance(locale).currencyCode }.getOrNull()

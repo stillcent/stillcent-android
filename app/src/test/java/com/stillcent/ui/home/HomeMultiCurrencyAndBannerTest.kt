@@ -169,8 +169,10 @@ class HomeMultiCurrencyAndBannerTest {
             every { reviewRepo.observeOpenCases() } returns openCasesFlow
 
             val pendingCountFlow = MutableStateFlow(3)
+            val pendingManualCountFlow = MutableStateFlow(2)
             val ingestionRepo = mockk<SmsIngestionRepository>()
             every { ingestionRepo.observePendingCandidateCount() } returns pendingCountFlow
+            every { ingestionRepo.observePendingManualCandidateCount() } returns pendingManualCountFlow
 
             val workScheduler = mockk<SmsWorkScheduler>(relaxed = true)
 
@@ -200,7 +202,12 @@ class HomeMultiCurrencyAndBannerTest {
 
             assertFalse(viewModel.uiState.value.primaryCurrencyConfirmed)
             assertEquals(3, viewModel.uiState.value.pendingAlertCount)
+            assertEquals(2, viewModel.uiState.value.waitingSyncAlertCount)
             assertEquals(1, viewModel.uiState.value.openReviewCount)
+
+            pendingManualCountFlow.value = 0
+            runCurrent()
+            assertEquals(0, viewModel.uiState.value.waitingSyncAlertCount)
 
             viewModel.selectUpgradePrimaryCurrency("USD")
             viewModel.confirmUpgradePrimaryCurrency()
