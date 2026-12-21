@@ -7,7 +7,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
-import com.stillcent.pipeline.SmsNotificationHelper
+import com.stillcent.pipeline.AlertNotificationHelper
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -74,14 +74,14 @@ class SettingsPermissionHealthReader @Inject constructor(
             context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
         val channelImportance = if (sdkInt >= Build.VERSION_CODES.O) {
             notificationManager
-                ?.getNotificationChannel(SmsNotificationHelper.CHANNEL_ID)
+                ?.getNotificationChannel(AlertNotificationHelper.CHANNEL_ID)
                 ?.importance
         } else {
             null
         }
         val dailyPromptChannelImportance = if (sdkInt >= Build.VERSION_CODES.O) {
             notificationManager
-                ?.getNotificationChannel(SmsNotificationHelper.DAILY_PROMPT_CHANNEL_ID)
+                ?.getNotificationChannel(AlertNotificationHelper.DAILY_PROMPT_CHANNEL_ID)
                 ?.importance
         } else {
             null

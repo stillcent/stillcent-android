@@ -16,7 +16,7 @@ import androidx.core.app.NotificationCompat
 import com.stillcent.SlmAppFlowCoordinator
 import com.stillcent.SlmAppFlowLease
 import com.stillcent.inference.SlmRuntimeOwner
-import com.stillcent.pipeline.SmsNotificationHelper
+import com.stillcent.pipeline.AlertNotificationHelper
 import com.stillcent.ui.onboarding.OnboardingRunGenerationStore
 import com.stillcent.ui.smsprocessing.SmsProcessingTarget
 import com.stillcent.ui.smsprocessing.ownsManualProcessingTarget
@@ -136,7 +136,7 @@ class SyncService : Service() {
     override fun onCreate() {
         super.onCreate()
         Log.i(TAG, "SyncService Created")
-        SmsNotificationHelper.createNotificationChannel(this)
+        AlertNotificationHelper.createNotificationChannel(this)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -292,7 +292,7 @@ class SyncService : Service() {
             runId = runId,
             accepted = true
         )
-        SmsNotificationHelper.cancelDailySyncPromptNotification(this)
+        AlertNotificationHelper.cancelDailySyncPromptNotification(this)
         userStopRequestedRunId = null
 
         var retireThroughStartId = startId
@@ -616,7 +616,7 @@ class SyncService : Service() {
         runId: String?,
         showStopAction: Boolean
     ): Notification {
-        val builder = NotificationCompat.Builder(this, SmsNotificationHelper.CHANNEL_ID)
+        val builder = NotificationCompat.Builder(this, AlertNotificationHelper.CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_notify_sync)
             .setContentTitle(title)
             .setContentText(text)
@@ -672,7 +672,7 @@ class SyncService : Service() {
             retainedReview = retainedReview
         )
 
-        val builder = NotificationCompat.Builder(this, SmsNotificationHelper.CHANNEL_ID)
+        val builder = NotificationCompat.Builder(this, AlertNotificationHelper.CHANNEL_ID)
             .setSmallIcon(
                 if (errors > 0) {
                     android.R.drawable.stat_notify_error
@@ -693,7 +693,7 @@ class SyncService : Service() {
     private fun showNoEligibleNotification(windowDays: Int?) {
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val range = windowDays?.let { " in the last $it days" }.orEmpty()
-        val builder = NotificationCompat.Builder(this, SmsNotificationHelper.CHANNEL_ID)
+        val builder = NotificationCompat.Builder(this, AlertNotificationHelper.CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_sys_download_done)
             .setContentTitle("Recent SMS Scan Finished")
             .setContentText("No new eligible transaction alerts were found$range.")
@@ -707,7 +707,7 @@ class SyncService : Service() {
 
     private fun showErrorNotification(error: String) {
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        val builder = NotificationCompat.Builder(this, SmsNotificationHelper.CHANNEL_ID)
+        val builder = NotificationCompat.Builder(this, AlertNotificationHelper.CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_notify_error)
             .setContentTitle("SMS Sync Failed")
             .setContentText(error)
@@ -724,7 +724,7 @@ class SyncService : Service() {
         val copy = stoppedNotificationCopy()
         val notification = NotificationCompat.Builder(
             this,
-            SmsNotificationHelper.CHANNEL_ID
+            AlertNotificationHelper.CHANNEL_ID
         )
             .setSmallIcon(android.R.drawable.ic_menu_close_clear_cancel)
             .setContentTitle(copy.title)

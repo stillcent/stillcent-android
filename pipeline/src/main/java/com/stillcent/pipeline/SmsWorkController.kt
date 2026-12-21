@@ -238,7 +238,7 @@ internal suspend fun discardPendingAutomaticCandidatesAndNotifications(
         // exist. If the process dies here, startup can discover the retained
         // rows and retry cleanup instead of leaving an orphaned notification.
         pending.forEach { candidate ->
-            SmsNotificationHelper.cancelCandidateNotification(
+            AlertNotificationHelper.cancelCandidateNotification(
                 context = context,
                 candidateKey = candidate.candidateKey
             )

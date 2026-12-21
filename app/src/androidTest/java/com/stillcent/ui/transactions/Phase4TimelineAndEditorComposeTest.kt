@@ -24,6 +24,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.stillcent.data.db.entity.SmsReviewCaseEntity
+import com.stillcent.data.repository.SmsReviewInboxItem
 import com.stillcent.data.model.Account
 import com.stillcent.data.model.Transaction
 import com.stillcent.data.model.TransactionType
@@ -134,8 +135,18 @@ class Phase4TimelineAndEditorComposeTest {
                         onSelectDirection = { direction = it },
                         onSelectAccount = { selectedAcc = it }
                     )
-                    PinnedNeedsReviewCard(
-                        reviewCases = listOf(reviewCase),
+                    PinnedNeedsReviewInboxCard(
+                        reviewInboxItems = listOf(
+                            SmsReviewInboxItem(
+                                reviewCase = reviewCase,
+                                sender = "",
+                                receiptTimestampEpochMs = reviewCase.updatedAt,
+                                direction = null,
+                                amountMinorUnits = null,
+                                currency = null,
+                                counterparty = null
+                            )
+                        ),
                         onOpenReview = { openedReviewId = it }
                     )
                     groups.forEach { group ->

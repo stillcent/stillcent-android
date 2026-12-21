@@ -217,18 +217,6 @@ class PipelineService @Inject constructor(
         OPEN_REVIEW
     }
 
-    /**
-     * Discovery may skip only a verified, provider-identified saved source.
-     * This does not capture settings, mutate provenance or settle queued work.
-     * All uncertain/conflicting cases must still reach [processSingle].
-     */
-    suspend fun hasVerifiedSavedSource(sms: SmsReader.SmsMessage): Boolean {
-        if (sms.sourceIdentity.providerMessageId == null) return false
-        return smsProcessingStore.verifiedSavedSourceTransactionIds(
-            sourceForAdmission(sms, "discovery", System.currentTimeMillis())
-        ).isNotEmpty()
-    }
-
     suspend fun discoveryDisposition(sms: SmsReader.SmsMessage): DiscoverySourceDisposition {
         if (sms.sourceIdentity.providerMessageId == null) {
             return DiscoverySourceDisposition.PROCESS

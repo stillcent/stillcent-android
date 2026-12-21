@@ -252,14 +252,6 @@ interface QueuedSmsCandidateDao {
     @Query(
         """
         SELECT COUNT(*) FROM queued_sms_candidates
-        WHERE origin = :origin AND state = :state
-        """
-    )
-    suspend fun countByOriginAndState(origin: String, state: String): Int
-
-    @Query(
-        """
-        SELECT COUNT(*) FROM queued_sms_candidates
         WHERE origin = 'manual' AND state = 'pending'
         """
     )

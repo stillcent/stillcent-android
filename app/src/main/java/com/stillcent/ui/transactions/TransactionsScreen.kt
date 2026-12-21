@@ -199,14 +199,14 @@ fun TransactionsScreen(
         activeLiveSummary,
         state.processingOperations.size,
         reviewCardCount,
-        state.activeSegment,
+        state.directionFilter,
         state.selectedAccountId,
         state.searchQuery,
         state.sortOption
     ) {
         val targetDate = pendingScrollDateIso ?: return@LaunchedEffect
         if (
-            state.activeSegment == "All" &&
+            state.directionFilter == TimelineDirectionFilter.ALL &&
             state.selectedAccountId == TIMELINE_ALL_ACCOUNTS_FILTER &&
             state.searchQuery.isEmpty() &&
             state.sortOption == SortOption.DATE_DESC
@@ -831,30 +831,6 @@ private fun TimelineFilterPill(
             maxLines = 1
         )
     }
-}
-
-@Composable
-internal fun PinnedNeedsReviewCard(
-    reviewCases: List<SmsReviewCaseEntity>,
-    onOpenReview: (String) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    PinnedNeedsReviewInboxCard(
-        reviewInboxItems = reviewCases.map { review ->
-            SmsReviewInboxItem(
-                reviewCase = review,
-                sender = "",
-                receiptTimestampEpochMs = review.updatedAt,
-                direction = null,
-                amountMinorUnits = null,
-                currency = null,
-                counterparty = null
-            )
-        },
-        primaryCurrency = "INR",
-        onOpenReview = onOpenReview,
-        modifier = modifier
-    )
 }
 
 @Composable

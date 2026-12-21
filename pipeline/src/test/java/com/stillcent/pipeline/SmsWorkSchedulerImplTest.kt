@@ -51,11 +51,11 @@ class SmsWorkSchedulerImplTest {
     @Before
     fun setUp() {
         mockkObject(WorkManager.Companion)
-        mockkObject(SmsNotificationHelper)
+        mockkObject(AlertNotificationHelper)
         mockkStatic(Log::class)
         every { Log.i(any(), any()) } returns 0
         every {
-            SmsNotificationHelper.cancelCandidateNotification(
+            AlertNotificationHelper.cancelCandidateNotification(
                 any(),
                 any()
             )
@@ -94,7 +94,7 @@ class SmsWorkSchedulerImplTest {
     @After
     fun tearDown() {
         unmockkObject(WorkManager.Companion)
-        unmockkObject(SmsNotificationHelper)
+        unmockkObject(AlertNotificationHelper)
         unmockkStatic(Log::class)
     }
 
@@ -177,7 +177,7 @@ class SmsWorkSchedulerImplTest {
                 completedOperation()
             }
             every {
-                SmsNotificationHelper.cancelCandidateNotification(
+                AlertNotificationHelper.cancelCandidateNotification(
                     context,
                     pending.candidateKey
                 )
@@ -217,7 +217,7 @@ class SmsWorkSchedulerImplTest {
                 workManager.cancelAllWorkByTag(SmsParserWorker.WORK_TAG)
             }
             verify(exactly = 1) {
-                SmsNotificationHelper.cancelCandidateNotification(
+                AlertNotificationHelper.cancelCandidateNotification(
                     context,
                     pending.candidateKey
                 )

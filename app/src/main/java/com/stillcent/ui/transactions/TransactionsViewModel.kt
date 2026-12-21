@@ -70,7 +70,6 @@ enum class SortOption {
 data class TransactionsUiState(
     val transactions: List<Transaction> = emptyList(),
     val timelineGroups: List<TimelineDayGroup> = emptyList(),
-    val activeSegment: String = "All",
     val directionFilter: TimelineDirectionFilter = TimelineDirectionFilter.ALL,
     val selectedTransaction: Transaction? = null,
     val accounts: List<Account> = emptyList(),
@@ -160,8 +159,7 @@ class TransactionsViewModel private constructor(
         unusedMarker = true
     )
 
-    private val _activeSegment = MutableStateFlow("All")
-    val activeSegment: StateFlow<String> = _activeSegment.asStateFlow()
+    private val _directionFilter = MutableStateFlow(TimelineDirectionFilter.ALL)
 
     private val _selectedTransaction = MutableStateFlow<Transaction?>(null)
     val selectedTransaction: StateFlow<Transaction?> = _selectedTransaction.asStateFlow()
@@ -240,7 +238,7 @@ class TransactionsViewModel private constructor(
 
     val uiState: StateFlow<TransactionsUiState> = combine(
         transactionRepository.getAllByDateDesc(),
-        _activeSegment,
+        _directionFilter,
         _selectedTransaction,
         accountRepository.getAll(),
         _selectedAccountId,
@@ -255,7 +253,7 @@ class TransactionsViewModel private constructor(
     ) { flowsArray ->
         @Suppress("UNCHECKED_CAST")
         val txs = flowsArray[0] as List<Transaction>
-        val segment = flowsArray[1] as String
+        val directionFilter = flowsArray[1] as TimelineDirectionFilter
         val selected = flowsArray[2] as Transaction?
         @Suppress("UNCHECKED_CAST")
         val accountsList = flowsArray[3] as List<Account>
@@ -271,7 +269,6 @@ class TransactionsViewModel private constructor(
         val confirmedPrimary = flowsArray[11] as String?
         val bankSmsEnabled = flowsArray[12] as Boolean
 
-        val directionFilter = TimelineDirectionFilter.fromLegacySegment(segment)
         val primaryCurrency = CurrencyFormatter.normalizeCode(confirmedPrimary, "INR")
 
         val hasUnassigned = TimelineLedgerMath.hasUnassignedTransactions(txs, accountsList)
@@ -318,7 +315,6 @@ class TransactionsViewModel private constructor(
         TransactionsUiState(
             transactions = sortedTransactions,
             timelineGroups = timelineGroups,
-            activeSegment = segment,
             directionFilter = directionFilter,
             selectedTransaction = selected,
             accounts = accountsList,
@@ -341,18 +337,9 @@ class TransactionsViewModel private constructor(
         initialValue = TransactionsUiState()
     )
 
-    fun updateSegment(segment: String) {
-        _highlightedDateIso.value = null
-        _activeSegment.value = segment
-    }
-
     fun updateDirectionFilter(filter: TimelineDirectionFilter) {
         _highlightedDateIso.value = null
-        _activeSegment.value = when (filter) {
-            TimelineDirectionFilter.ALL -> "All"
-            TimelineDirectionFilter.OUT -> "Debits"
-            TimelineDirectionFilter.IN -> "Credits"
-        }
+        _directionFilter.value = filter
     }
 
     fun selectTransaction(transaction: Transaction?) {
@@ -364,7 +351,7 @@ class TransactionsViewModel private constructor(
 
     fun applyStatementCounterpartyFilter(counterparty: String) {
         _highlightedDateIso.value = null
-        _activeSegment.value = "All"
+        _directionFilter.value = TimelineDirectionFilter.ALL
         _selectedAccountId.value = TIMELINE_ALL_ACCOUNTS_FILTER
         _sortOption.value = SortOption.DATE_DESC
         _searchQuery.value = counterparty.trim()
@@ -372,7 +359,7 @@ class TransactionsViewModel private constructor(
 
     fun applyStatementAccountFilter(accountKey: String) {
         _highlightedDateIso.value = null
-        _activeSegment.value = "All"
+        _directionFilter.value = TimelineDirectionFilter.ALL
         _sortOption.value = SortOption.DATE_DESC
         when {
             accountKey == "__unassigned__" -> {
@@ -398,11 +385,6 @@ class TransactionsViewModel private constructor(
     fun updateSearchQuery(query: String) {
         _highlightedDateIso.value = null
         _searchQuery.value = query
-    }
-
-    fun updateSortOption(option: SortOption) {
-        _highlightedDateIso.value = null
-        _sortOption.value = option
     }
 
     fun triggerRecentSync() {
@@ -625,15 +607,11 @@ class TransactionsViewModel private constructor(
      * [isoDate] as the highlighted date header.
      */
     fun prepareTimelineJumpToDate(isoDate: String) {
-        _activeSegment.value = "All"
+        _directionFilter.value = TimelineDirectionFilter.ALL
         _selectedAccountId.value = "All"
         _searchQuery.value = ""
         _sortOption.value = SortOption.DATE_DESC
         _highlightedDateIso.value = isoDate
-    }
-
-    fun clearHighlightedDate() {
-        _highlightedDateIso.value = null
     }
 
     fun resetSyncState() {
@@ -667,62 +645,6 @@ class TransactionsViewModel private constructor(
         // SyncService applies the exact run/candidate CAS on delivery. Do not
         // publish a run-only cancellation here: the candidate may advance
         // between this UI callback and the service command.
-    }
-
-    fun updateTransaction(
-        id: String,
-        expectedRevisionId: String?,
-        amountText: String,
-        currencyCode: String,
-        merchant: String,
-        type: TransactionType,
-        accountId: String,
-        onResult: (Boolean) -> Unit = {}
-    ) {
-        viewModelScope.launch {
-            val receipt = runCatching {
-                withLedgerEditAdmission(appFlowCoordinator) {
-                    transactionRepository.editProjection(
-                        TransactionRepository.ProjectionEditCommand(
-                            actionId = java.util.UUID.randomUUID().toString(),
-                            transactionId = id,
-                            expectedRevisionId = expectedRevisionId,
-                            amountText = amountText,
-                            currencyCode = currencyCode,
-                            merchant = merchant,
-                            type = type,
-                            accountId = accountId
-                        )
-                    )
-                }
-            }.getOrNull()
-            val updated = receipt?.transaction
-            if (updated != null && _selectedTransaction.value?.id == id) {
-                _selectedTransaction.value = updated
-            }
-            onResult(updated != null)
-        }
-    }
-
-    fun getFilterLogs(item: SyncSmsItem): List<String> {
-        if (!item.hasDiagnosticSourceEvidence()) {
-            return listOf(SOURCE_EVIDENCE_UNAVAILABLE)
-        }
-        val result = SmsPrefilter.evaluate(item.body)
-        return listOf(
-            "Policy: ${SmsPrefilter.POLICY_ID}",
-            "Decision: ${result.decision.wireValue} (${result.traceReasonCode})"
-        )
-    }
-
-    fun getKvCacheLogs(item: SyncSmsItem): List<String> {
-        if (!item.hasDiagnosticSourceEvidence()) {
-            return listOf(SOURCE_EVIDENCE_UNAVAILABLE)
-        }
-        return listOf(
-            "KV cache telemetry is captured from the exact runtime request.",
-            "Historical transactions do not currently persist cache-hit diagnostics."
-        )
     }
 
     fun getSlmPrompt(item: SyncSmsItem): String {

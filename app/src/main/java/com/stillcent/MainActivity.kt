@@ -13,7 +13,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.stillcent.pipeline.AlertSourcePreferences
-import com.stillcent.pipeline.SmsNotificationHelper
+import com.stillcent.pipeline.AlertNotificationHelper
 import com.stillcent.setup.SetupImportStore
 import com.stillcent.sms.SmsRepository
 import com.stillcent.ui.StillCentRoot
@@ -89,11 +89,11 @@ class MainActivity : ComponentActivity() {
     private fun handleDailySyncIntent(launchIntent: Intent?) {
         if (launchIntent == null) return
         val shouldStartDailySync = launchIntent.getBooleanExtra(
-            SmsNotificationHelper.EXTRA_START_DAILY_SYNC,
+            AlertNotificationHelper.EXTRA_START_DAILY_SYNC,
             false
         )
         if (!shouldStartDailySync) return
-        launchIntent.removeExtra(SmsNotificationHelper.EXTRA_START_DAILY_SYNC)
+        launchIntent.removeExtra(AlertNotificationHelper.EXTRA_START_DAILY_SYNC)
 
         val appContext = applicationContext
         val isOnboardingCompleted = appContext
@@ -109,7 +109,7 @@ class MainActivity : ComponentActivity() {
             smsRepository = smsRepository,
             alertSourcePreferences = alertSourcePreferences,
             cancelPromptNotification = {
-                SmsNotificationHelper.cancelDailySyncPromptNotification(appContext)
+                AlertNotificationHelper.cancelDailySyncPromptNotification(appContext)
             },
             startSyncService = { runId ->
                 SyncService.start(appContext, runId)

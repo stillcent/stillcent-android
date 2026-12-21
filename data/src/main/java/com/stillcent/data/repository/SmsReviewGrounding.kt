@@ -425,20 +425,6 @@ object SmsReviewGrounding {
 
     private fun normalizeDirectionText(value: String): String = normalizeText(value)
 
-    private fun frozenCaseFold(value: String): String {
-        val result = StringBuilder()
-        var index = 0
-        while (index < value.length) {
-            val codePoint = value.codePointAt(index)
-            var mapped = String(Character.toChars(codePoint)).lowercase(Locale.ROOT)
-            if (mapped == "ß") mapped = "ss"
-            if (mapped == "ς") mapped = "σ"
-            result.append(mapped)
-            index += Character.charCount(codePoint)
-        }
-        return result.toString()
-    }
-
     private val EXPLICIT_DEBIT_CUES = listOf(
         "debit", "debited", "deducted", "withdrawn", "spent", "paid", "charged",
         "sent", "purchase", "purchased", "autopaid", "without otp", "dr", "used"

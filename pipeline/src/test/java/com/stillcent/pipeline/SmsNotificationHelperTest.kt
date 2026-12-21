@@ -32,10 +32,10 @@ class SmsNotificationHelperTest {
         )
 
         assertNotEquals(
-            SmsNotificationHelper.getNotificationId(
+            AlertNotificationHelper.getNotificationId(
                 firstProviderCandidate.opaqueCandidateKey
             ),
-            SmsNotificationHelper.getNotificationId(
+            AlertNotificationHelper.getNotificationId(
                 secondProviderCandidate.opaqueCandidateKey
             )
         )
@@ -50,30 +50,30 @@ class SmsNotificationHelperTest {
         every { context.packageManager } returns packageManager
         every { packageManager.getLaunchIntentForPackage("com.stillcent") } returns launchIntent
 
-        val intent = SmsNotificationHelper.createDailySyncContentIntent(context)
+        val intent = AlertNotificationHelper.createDailySyncContentIntent(context)
 
         assertEquals(launchIntent, intent)
-        assertEquals("com.stillcent.EXTRA_START_DAILY_SYNC", SmsNotificationHelper.EXTRA_START_DAILY_SYNC)
+        assertEquals("com.stillcent.EXTRA_START_DAILY_SYNC", AlertNotificationHelper.EXTRA_START_DAILY_SYNC)
         verify(exactly = 1) {
-            launchIntent.putExtra(SmsNotificationHelper.EXTRA_START_DAILY_SYNC, true)
+            launchIntent.putExtra(AlertNotificationHelper.EXTRA_START_DAILY_SYNC, true)
         }
     }
 
     @Test
     fun `required channels include parsing and daily prompt channels`() {
-        val ids = SmsNotificationHelper.requiredChannels.map { it.id }
+        val ids = AlertNotificationHelper.requiredChannels.map { it.id }
         assertEquals(
             listOf(
-                SmsNotificationHelper.CHANNEL_ID,
-                SmsNotificationHelper.DAILY_PROMPT_CHANNEL_ID,
-                SmsNotificationHelper.MODEL_DOWNLOAD_CHANNEL_ID
+                AlertNotificationHelper.CHANNEL_ID,
+                AlertNotificationHelper.DAILY_PROMPT_CHANNEL_ID,
+                AlertNotificationHelper.MODEL_DOWNLOAD_CHANNEL_ID
             ),
             ids
         )
         assertEquals(
             NotificationManager.IMPORTANCE_DEFAULT,
-            SmsNotificationHelper.requiredChannels.first {
-                it.id == SmsNotificationHelper.DAILY_PROMPT_CHANNEL_ID
+            AlertNotificationHelper.requiredChannels.first {
+                it.id == AlertNotificationHelper.DAILY_PROMPT_CHANNEL_ID
             }.importance
         )
     }

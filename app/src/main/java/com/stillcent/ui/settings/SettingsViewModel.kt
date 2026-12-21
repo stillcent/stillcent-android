@@ -946,13 +946,6 @@ class SettingsViewModel private constructor(
         }
     }
 
-    fun refreshModelStatus() {
-        applyRuntimeState(slmRuntime.state.value)
-        _state.value = _state.value.copy(
-            downloadState = normalizedDownloadState(_state.value.downloadState)
-        )
-    }
-
     fun setSmsProcessingMode(mode: SmsProcessingMode) {
         if (_state.value.automaticProcessingChangeRunning) return
         if (

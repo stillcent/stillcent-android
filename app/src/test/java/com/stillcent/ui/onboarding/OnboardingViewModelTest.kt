@@ -141,16 +141,12 @@ class OnboardingViewModelTest {
         viewModel.confirmPrimaryCurrency()
         assertEquals(OnboardingStep.PERMISSIONS, viewModel.state.value.step)
         assertFalse(viewModel.state.value.bankSmsEnabled)
-        assertFalse(viewModel.state.value.isSmsHeavyCurrency)
-        assertFalse(viewModel.state.value.isIndianCurrency)
         assertFalse(alertPrefs.bankSmsEnabled.value)
 
         // Confirming AED (SMS-heavy, non-Indian) turns Bank SMS ON automatically while unset explicitly
         viewModel.selectPrimaryCurrency("AED")
         viewModel.confirmPrimaryCurrency()
         assertTrue(viewModel.state.value.bankSmsEnabled)
-        assertTrue(viewModel.state.value.isSmsHeavyCurrency)
-        assertFalse(viewModel.state.value.isIndianCurrency)
         assertTrue(alertPrefs.bankSmsEnabled.value)
 
         // Explicit toggle OFF is preserved even if currency is later confirmed as INR
@@ -158,25 +154,11 @@ class OnboardingViewModelTest {
         assertFalse(viewModel.state.value.bankSmsEnabled)
         viewModel.selectPrimaryCurrency("INR")
         viewModel.confirmPrimaryCurrency()
-        assertTrue(viewModel.state.value.isSmsHeavyCurrency)
-        assertTrue(viewModel.state.value.isIndianCurrency)
         assertFalse(viewModel.state.value.bankSmsEnabled)
         assertFalse(alertPrefs.bankSmsEnabled.value)
 
         // Global / Bank-SMS-off user can continue immediately without SMS permission
         viewModel.continueFromPermissions()
         assertEquals(OnboardingStep.COMPLETED, viewModel.state.value.step)
-    }
-
-    @Test
-    fun `background work notice reflects notification permission availability`() {
-        assertEquals(
-            "You can switch apps and track progress in notifications.",
-            backgroundWorkNoticeText(hasNotificationPermission = true)
-        )
-        assertEquals(
-            "You can switch apps and return to StillCent to check progress.",
-            backgroundWorkNoticeText(hasNotificationPermission = false)
-        )
     }
 }

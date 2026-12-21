@@ -163,31 +163,6 @@ class SmsParserWorkerPolicyTest {
         }
 
     @Test
-    fun `exhausted retry cleanup preserves the settlement failure`() =
-        runTest {
-            val settlementFailure = IllegalStateException("discard failed")
-            val cleanupFailure = IllegalArgumentException("cancel failed")
-            var cleanupRan = false
-
-            val thrown = assertFailsWith<IllegalStateException> {
-                withNotificationCleanupOnSettlementFailure(
-                    settle = { throw settlementFailure },
-                    cleanup = {
-                        cleanupRan = true
-                        throw cleanupFailure
-                    }
-                )
-            }
-
-            assertTrue(cleanupRan)
-            assertSame(settlementFailure, thrown)
-            val suppressed = assertIs<IllegalArgumentException>(
-                thrown.suppressed.single()
-            )
-            assertEquals("cancel failed", suppressed.message)
-        }
-
-    @Test
     fun `missing candidate recovery cancels a possibly ongoing notification`() {
         var notificationCancelled = false
 
@@ -239,9 +214,9 @@ class SmsParserWorkerPolicyTest {
     @Test
     fun `OFF recovery cancels notification only after discarding its candidate`() {
         val context = mockk<Context>()
-        mockkObject(SmsNotificationHelper)
+        mockkObject(AlertNotificationHelper)
         every {
-            SmsNotificationHelper.cancelCandidateNotification(context, "opaque-key")
+            AlertNotificationHelper.cancelCandidateNotification(context, "opaque-key")
         } returns Unit
 
         try {
@@ -259,13 +234,13 @@ class SmsParserWorkerPolicyTest {
             )
 
             verify(exactly = 1) {
-                SmsNotificationHelper.cancelCandidateNotification(
+                AlertNotificationHelper.cancelCandidateNotification(
                     context,
                     "opaque-key"
                 )
             }
         } finally {
-            unmockkObject(SmsNotificationHelper)
+            unmockkObject(AlertNotificationHelper)
         }
     }
 

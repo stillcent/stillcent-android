@@ -328,7 +328,8 @@ class SmsIngestionRepositoryTest {
     fun `concurrent fallback persistence inserts once and consumes candidate`() =
         runBlocking {
             val admitted = ingestionRepository.admit(candidate(providerId = null))
-            val account = accountRepository.ensureDefault()
+            @Suppress("DEPRECATION")
+            val account = accountRepository.getOrCreate("__UNKNOWN__", "Unknown Account", "auto-extracted")
             val source = candidate(providerId = null).sourceIdentity
             val newTransaction = TransactionRepository.NewTransaction(
                 amount = 500.0,
@@ -358,7 +359,8 @@ class SmsIngestionRepositoryTest {
     @Test
     fun `exact provider match wins and distinct authoritative ids are not merged`() =
         runBlocking {
-            val account = accountRepository.ensureDefault()
+            @Suppress("DEPRECATION")
+            val account = accountRepository.getOrCreate("__UNKNOWN__", "Unknown Account", "auto-extracted")
             val firstSource = candidate(providerId = "provider-a").sourceIdentity
             val secondSource = candidate(providerId = "provider-b").sourceIdentity
             val unknownProvider = candidate(
@@ -397,45 +399,10 @@ class SmsIngestionRepositoryTest {
         }
 
     @Test
-    fun `skip path enriches broadcast transaction with provider provenance`() =
-        runBlocking {
-            val account = accountRepository.ensureDefault()
-            val broadcastSource = candidate(providerId = null).sourceIdentity
-            val providerSource = candidate(providerId = "provider-a")
-                .sourceIdentity
-            val distinctProvider = candidate(providerId = "provider-b")
-                .sourceIdentity
-            val saved = transactionRepository.insertIfAbsent(
-                transaction(broadcastSource, account.id)
-            )
-
-            assertTrue(
-                transactionRepository.preserveSourceMetadataIfExists(
-                    sourceIdentity = providerSource,
-                    receivedDate = TEST_DATE + 500L
-                )
-            )
-
-            val enriched = assertNotNull(
-                transactionRepository.findBySource(providerSource)
-            )
-            assertEquals(saved.transaction.id, enriched.id)
-            assertEquals("provider-a", enriched.sourceIdentity?.providerMessageId)
-            assertEquals(providerSource.messageId, enriched.sourceIdentity?.messageId)
-            assertEquals(TEST_DATE + 500L, enriched.date)
-            assertFalse(
-                transactionRepository.preserveSourceMetadataIfExists(
-                    sourceIdentity = distinctProvider,
-                    receivedDate = TEST_DATE + 500L
-                )
-            )
-            assertEquals(1, transactionRepository.count())
-        }
-
-    @Test
     fun `edits and repository restart preserve raw evidence and source identity`() =
         runBlocking {
-            val account = accountRepository.ensureDefault()
+            @Suppress("DEPRECATION")
+            val account = accountRepository.getOrCreate("__UNKNOWN__", "Unknown Account", "auto-extracted")
             val source = SmsSourceIdentity.androidSms(
                 providerMessageId = "88",
                 sender = TEST_SENDER,
@@ -456,13 +423,18 @@ class SmsIngestionRepositoryTest {
                 )
             )
 
-            val edited = transactionRepository.updateTransaction(
-                id = saved.id,
-                amount = 600.0,
-                merchant = "After",
-                type = TransactionType.CREDIT,
-                accountId = account.id
-            )
+            val edited = transactionRepository.editProjection(
+                TransactionRepository.ProjectionEditCommand(
+                    actionId = java.util.UUID.randomUUID().toString(),
+                    transactionId = saved.id,
+                    expectedRevisionId = saved.currentRevisionId,
+                    amountText = "600",
+                    currencyCode = saved.currencyCode ?: "INR",
+                    merchant = "After",
+                    type = TransactionType.CREDIT,
+                    accountId = account.id
+                )
+            ).transaction
             val restartedRepository = TransactionRepository(
                 database,
                 database.transactionDao(),
@@ -483,7 +455,8 @@ class SmsIngestionRepositoryTest {
     @Test
     fun `explicit local data erase removes ledger evidence and queued candidates`() =
         runBlocking {
-            val account = accountRepository.ensureDefault()
+            @Suppress("DEPRECATION")
+            val account = accountRepository.getOrCreate("__UNKNOWN__", "Unknown Account", "auto-extracted")
             val savedSource = candidate(providerId = "saved").sourceIdentity
             transactionRepository.insert(
                 TransactionRepository.NewTransaction(
@@ -540,7 +513,8 @@ class SmsIngestionRepositoryTest {
                     firstAccountRepository,
                     firstDatabase.queuedSmsCandidateDao()
                 )
-                val account = firstAccountRepository.ensureDefault()
+                @Suppress("DEPRECATION")
+                val account = firstAccountRepository.getOrCreate("__UNKNOWN__", "Unknown Account", "auto-extracted")
                 savedId = firstRepository.insert(
                     transaction(source, account.id)
                 ).id

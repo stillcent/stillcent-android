@@ -374,35 +374,6 @@ class TransactionRepository @Inject constructor(
             )
         }
 
-    @Deprecated("Use editProjection so every correction has append-only history")
-    suspend fun updateTransaction(
-        id: String,
-        amount: Double,
-        merchant: String,
-        type: TransactionType,
-        accountId: String
-    ): Transaction? {
-        val existing = transactionDao.getById(id) ?: return null
-        return editProjection(
-            ProjectionEditCommand(
-                actionId = UUID.randomUUID().toString(),
-                transactionId = id,
-                expectedRevisionId = existing.currentRevisionId,
-                amountText = BigDecimal.valueOf(amount).stripTrailingZeros().toPlainString(),
-                currencyCode = existing.currencyCode ?: "INR",
-                merchant = merchant,
-                type = type,
-                accountId = accountId
-            )
-        ).transaction
-    }
-
-    suspend fun sumDebitsSince(sinceMs: Long): Double =
-        transactionDao.sumByTypeSince("debit", sinceMs) ?: 0.0
-
-    suspend fun sumCreditsSince(sinceMs: Long): Double =
-        transactionDao.sumByTypeSince("credit", sinceMs) ?: 0.0
-
     suspend fun insertManualTransaction(
         amountMinorUnits: Long,
         currencyCode: String,
@@ -638,45 +609,6 @@ class TransactionRepository @Inject constructor(
             fingerprint = sourceIdentity.fallbackFingerprint,
             alternateFingerprint = sourceIdentity.alternateFingerprint
         )
-
-    /**
-     * Atomically resolves an existing source and promotes fallback-only
-     * provenance when a later provider row supplies an authoritative id.
-     *
-     * Callers that skip parsing because a transaction already exists should
-     * use this method instead of a read-only [exists] check. It also removes at
-     * most one matching queued copy after the ledger owns the raw evidence.
-     */
-    suspend fun preserveSourceMetadataIfExists(
-        sourceIdentity: SmsSourceIdentity,
-        receivedDate: Long? = null
-    ): Boolean = appDatabase.withTransaction {
-        val existing = transactionDao.findBySource(
-            connector = sourceIdentity.connector,
-            messageId = sourceIdentity.messageId,
-            providerMessageId = sourceIdentity.providerMessageId,
-            fingerprint = sourceIdentity.fallbackFingerprint,
-            alternateFingerprint = sourceIdentity.alternateFingerprint
-        ) ?: return@withTransaction false
-        transactionDao.preserveSourceMetadata(
-            transactionId = existing.id,
-            messageId = sourceIdentity.messageId,
-            providerMessageId = sourceIdentity.providerMessageId,
-            fingerprint = sourceIdentity.fallbackFingerprint,
-            alternateFingerprint = sourceIdentity.alternateFingerprint,
-            receivedDate = receivedDate
-        )
-        candidateDao.findBySource(
-            connector = sourceIdentity.connector,
-            messageId = sourceIdentity.messageId,
-            providerMessageId = sourceIdentity.providerMessageId,
-            fingerprint = sourceIdentity.fallbackFingerprint,
-            alternateFingerprint = sourceIdentity.alternateFingerprint
-        )?.let { matchingCandidate ->
-            candidateDao.deleteByKey(matchingCandidate.candidateKey)
-        }
-        true
-    }
 
     suspend fun findBySource(sourceIdentity: SmsSourceIdentity): Transaction? =
         transactionDao.findBySource(

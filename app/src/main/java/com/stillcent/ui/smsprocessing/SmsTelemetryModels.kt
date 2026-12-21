@@ -648,3 +648,14 @@ fun HistoricalSmsProcessingActivity.historicalCacheLogs(): List<String> =
     } ?: listOf(
         "Exact prefix-cache telemetry will appear after inference completes."
     )
+
+/**
+ * A filtered automatic result with a passed deterministic filter and runtime
+ * facts can only occur after PipelineService completed inference and rejected
+ * the extracted result. Keep that distinct from a phase-zero filter rejection.
+ */
+internal fun SmsTelemetryUiModel.wasFilteredAfterAutomaticInference(): Boolean =
+    target is SmsProcessingTarget.Automatic &&
+        status == SmsTelemetryStatus.FILTERED_OUT &&
+        filterOutcome == SmsTelemetryFilterOutcome.PASSED &&
+        runtimeFacts != null

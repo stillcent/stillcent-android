@@ -14,15 +14,7 @@ import java.util.Locale
 enum class TimelineDirectionFilter(val label: String) {
     ALL("All"),
     OUT("Out"),
-    IN("In");
-
-    companion object {
-        fun fromLegacySegment(segment: String): TimelineDirectionFilter = when (segment.lowercase(Locale.ROOT)) {
-            "debits", "out" -> OUT
-            "credits", "in" -> IN
-            else -> ALL
-        }
-    }
+    IN("In")
 }
 
 const val TIMELINE_ALL_ACCOUNTS_FILTER = "All"

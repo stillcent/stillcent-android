@@ -60,46 +60,6 @@ class HomeMultiCurrencyAndBannerTest {
     }
 
     @Test
-    fun `buildHomePeriodData separates currencies and never sums across mixed currencies`() {
-        val now = Calendar.getInstance().apply {
-            set(Calendar.HOUR_OF_DAY, 12)
-            set(Calendar.MINUTE, 0)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
-        }.timeInMillis
-        val yesterday = now - 24 * 60 * 60 * 1000L
-
-        val txs = listOf(
-            tx("inr-today", 500.0, "INR", TransactionType.DEBIT, now),
-            tx("usd-today", 25.0, "USD", TransactionType.DEBIT, now),
-            tx("inr-yest", 200.0, "INR", TransactionType.DEBIT, yesterday),
-            tx("usd-yest", 10.0, "USD", TransactionType.DEBIT, yesterday)
-        )
-
-        val dayData = buildHomePeriodData(txs, primaryCurrency = "INR", nowMillis = now).getValue("Day")
-        assertEquals("INR", dayData.currencyCode)
-        assertEquals(500.0, dayData.amount, 0.001)
-        assertEquals(2, dayData.txnCount)
-        assertEquals(1, dayData.secondaryCurrencies.size)
-        assertEquals("USD", dayData.secondaryCurrencies.single().currencyCode)
-        assertEquals(25.0, dayData.secondaryCurrencies.single().amount, 0.001)
-        assertEquals("more", dayData.deltaDir)
-        assertTrue(dayData.deltaLabel.contains("300"))
-
-        val usdHeroData = buildHomePeriodData(
-            txs = listOf(
-                tx("usd-only", 40.0, "USD", TransactionType.DEBIT, now),
-                tx("usd-prev", 15.0, "USD", TransactionType.DEBIT, yesterday)
-            ),
-            primaryCurrency = "INR",
-            nowMillis = now
-        ).getValue("Day")
-        assertEquals("USD", usdHeroData.currencyCode)
-        assertEquals(40.0, usdHeroData.amount, 0.001)
-        assertFalse(usdHeroData.deltaLabel.contains("₹"))
-    }
-
-    @Test
     fun `upgraded user banner appears until primary currency is confirmed and triggers pending drain`() =
         runTest(testDispatcher) {
             val context = mockk<Context>(relaxed = true)

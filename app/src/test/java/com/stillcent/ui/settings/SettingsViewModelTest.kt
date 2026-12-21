@@ -1011,21 +1011,6 @@ class SettingsViewModelTest {
         every { automaticProcessingPreferences.dailySchedule } returns dailySyncSchedule
         every { setupImportStore.state } returns setupImportState
         coEvery {
-            automaticProcessingPreferences.disableAndCleanupPending(any())
-        } coAnswers {
-            smsProcessingMode.value = SmsProcessingMode.MANUAL
-            automaticProcessing.value = false
-            firstArg<suspend () -> Int>().invoke()
-        }
-        coEvery {
-            automaticProcessingPreferences.enableAfterCleanupPending(any())
-        } coAnswers {
-            val removed = firstArg<suspend () -> Int>().invoke()
-            smsProcessingMode.value = SmsProcessingMode.INSTANT
-            automaticProcessing.value = true
-            removed
-        }
-        coEvery {
             automaticProcessingPreferences.setMode(any(), any())
         } coAnswers {
             val target = firstArg<SmsProcessingMode>()

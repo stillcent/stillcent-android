@@ -18,9 +18,6 @@ interface AccountDao {
     @Query("SELECT * FROM accounts WHERE name = :name AND bank = :bank LIMIT 1")
     suspend fun findByNameAndBank(name: String, bank: String): AccountEntity?
 
-    @Query("SELECT * FROM accounts WHERE name = :name LIMIT 1")
-    suspend fun findByName(name: String): AccountEntity?
-
     @Query("SELECT * FROM accounts")
     suspend fun getAllOnce(): List<AccountEntity>
 

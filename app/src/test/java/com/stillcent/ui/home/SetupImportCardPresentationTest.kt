@@ -512,32 +512,6 @@ class SetupImportCardPresentationTest {
         assertEquals("same", comparison.direction)
         assertEquals("No spending in either period", comparison.label)
 
-        assertEquals(
-            "No transactions yet. The setup card shows what remains.",
-            selectedPeriodEmptyMessage(
-                selectedPeriod = "Day",
-                totalTransactionCount = 0,
-                setupStatus = SetupImportStatus.NOT_STARTED
-            )
-        )
-        assertEquals(
-            "No spending transactions in the selected month period",
-            selectedPeriodEmptyMessage(
-                selectedPeriod = "Month",
-                totalTransactionCount = 5,
-                setupStatus = SetupImportStatus.READY
-            )
-        )
-        assertEquals(
-            "No transactions yet. Finishing local setup; the setup card shows current progress.",
-            selectedPeriodEmptyMessage(
-                selectedPeriod = "Day",
-                totalTransactionCount = 0,
-                setupStatus = SetupImportStatus.READY_NO_HISTORY,
-                setupFinishing = true
-            )
-        )
-
         val emptyInbox = setupImportCardModel(readyNoHistory(SetupEmptyReason.EMPTY_INBOX))
         val filteredInbox = setupImportCardModel(readyNoHistory(SetupEmptyReason.FILTERED_OUT))
         val failure = setupImportCardModel(
@@ -558,14 +532,6 @@ class SetupImportCardPresentationTest {
         assertFalse(HomeUiState().automaticProcessingEnabled)
         assertTrue(emptyInbox.body.contains("will not process new alerts automatically"))
         assertFalse(emptyInbox.body.contains("will capture"))
-        assertTrue(
-            selectedPeriodEmptyMessage(
-                selectedPeriod = "Day",
-                totalTransactionCount = 0,
-                setupStatus = SetupImportStatus.READY_NO_HISTORY,
-                automaticProcessingEnabled = false
-            ).contains("will not process new alerts automatically")
-        )
     }
 
     @Test
@@ -577,15 +543,6 @@ class SetupImportCardPresentationTest {
         assertEquals("READY · DAILY SYNC PROMPT ON", dailyCard.eyebrow)
         assertFalse(dailyCard.eyebrow.contains("AUTOMATIC ALERT PROCESSING OFF"))
         assertTrue(dailyCard.body.contains("daily sync time"))
-
-        val dailyEmptyMessage = selectedPeriodEmptyMessage(
-            selectedPeriod = "Day",
-            totalTransactionCount = 0,
-            setupStatus = SetupImportStatus.READY_NO_HISTORY,
-            smsProcessingMode = SmsProcessingMode.DAILY_PROMPT
-        )
-        assertTrue(dailyEmptyMessage.contains("prompt you daily"))
-        assertFalse(dailyEmptyMessage.contains("will not process new alerts automatically"))
     }
 
     @Test

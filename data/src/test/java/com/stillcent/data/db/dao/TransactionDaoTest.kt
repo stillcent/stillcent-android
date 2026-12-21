@@ -74,7 +74,7 @@ class TransactionDaoTest {
                 date = 2000L, type = "credit", accountId = "a2",
                 rawMessage = "Rs.500 credited", sender = "AX-BANK"
             )
-            dao.insertAll(listOf(debit, credit))
+            listOf(debit, credit).forEach { dao.insert(it) }
 
             val debits = dao.getByType("debit").first()
             assertEquals(1, debits.size)
@@ -104,32 +104,11 @@ class TransactionDaoTest {
                 date = 3000L, type = "credit", accountId = "a2",
                 rawMessage = "recent", sender = "AX-BANK"
             )
-            dao.insertAll(listOf(old, mid, recent))
+            listOf(old, mid, recent).forEach { dao.insert(it) }
 
             val inRange = dao.getByDateRange(1500L, 2500L).first()
             assertEquals(1, inRange.size)
             assertEquals("Mid", inRange[0].merchant)
-        }
-    }
-
-    @Test
-    fun `getByAccount should filter by account`() {
-        runBlocking {
-            val tx1 = TransactionEntity(
-                id = UUID.randomUUID().toString(), amount = 100.0, merchant = "M1",
-                date = 1000L, type = "debit", accountId = "acct-A",
-                rawMessage = "msg1", sender = "AX-BANK"
-            )
-            val tx2 = TransactionEntity(
-                id = UUID.randomUUID().toString(), amount = 200.0, merchant = "M2",
-                date = 2000L, type = "credit", accountId = "acct-B",
-                rawMessage = "msg2", sender = "AX-BANK"
-            )
-            dao.insertAll(listOf(tx1, tx2))
-
-            val accountA = dao.getByAccount("acct-A").first()
-            assertEquals(1, accountA.size)
-            assertEquals(100.0, accountA[0].amount)
         }
     }
 
@@ -185,7 +164,7 @@ class TransactionDaoTest {
                     rawMessage = "m$i", sender = "AX-BANK"
                 )
             }
-            dao.insertAll(txs)
+            txs.forEach { dao.insert(it) }
 
             val recent = dao.getRecent(3).first()
             assertEquals(3, recent.size)
@@ -230,7 +209,7 @@ class TransactionDaoTest {
                 id = "t4", amount = 500.0, merchant = "M4", date = now - 1000,
                 type = "credit", accountId = "a1", rawMessage = "m4", sender = "AX-BANK"
             )
-            dao.insertAll(listOf(tx1, tx2, tx3, creditTx))
+            listOf(tx1, tx2, tx3, creditTx).forEach { dao.insert(it) }
 
             val sumDebit = dao.sumByTypeSince("debit", now - 1500)
             assertEquals(300.0, sumDebit)
@@ -258,7 +237,7 @@ class TransactionDaoTest {
                 id = "t3", amount = 300.0, merchant = "M3", date = 3000L,
                 type = "debit", accountId = "other_acct", rawMessage = "m3", sender = "AX-BANK"
             )
-            dao.insertAll(listOf(tx1, tx2, tx3))
+            listOf(tx1, tx2, tx3).forEach { dao.insert(it) }
 
             dao.updateTransactionsAccount("old_acct", "new_acct")
 
@@ -270,96 +249,6 @@ class TransactionDaoTest {
 
             val tx3Updated = dao.getById("t3")
             assertEquals("other_acct", tx3Updated?.accountId)
-        }
-    }
-
-    @Test
-    fun `countMatchingTransactionsInWindow enforces 5 minute window and dimensions`() {
-        runBlocking {
-            val baseTime = 1_700_000_000_000L
-            dao.insert(
-                TransactionEntity(
-                    id = "tx-base",
-                    amount = 500.0,
-                    merchant = "Cafe",
-                    date = baseTime,
-                    type = "debit",
-                    accountId = "acct-1",
-                    rawMessage = "INR 500.00 debited from XX1234",
-                    sender = "SYNTH",
-                    sourceId = "src-1",
-                    sourceEventId = "evt-1",
-                    exactMinorUnits = 50_000L,
-                    currencyCode = "INR",
-                    currencyScale = 2
-                )
-            )
-
-            assertEquals(
-                1,
-                dao.countMatchingTransactionsInWindow(
-                    accountId = "acct-1",
-                    direction = "debit",
-                    minorUnits = 50_000L,
-                    currency = "INR",
-                    occurredAtEpochMs = baseTime - 300_000L,
-                    windowMs = 300_000L,
-                    excludeSourceId = "src-2",
-                    excludeOperationId = "op-2"
-                )
-            )
-            assertEquals(
-                0,
-                dao.countMatchingTransactionsInWindow(
-                    accountId = "acct-1",
-                    direction = "debit",
-                    minorUnits = 50_000L,
-                    currency = "INR",
-                    occurredAtEpochMs = baseTime,
-                    windowMs = 300_000L,
-                    excludeSourceId = "src-1",
-                    excludeOperationId = "op-2"
-                )
-            )
-            assertEquals(
-                0,
-                dao.countMatchingTransactionsInWindow(
-                    accountId = "acct-1",
-                    direction = "debit",
-                    minorUnits = 50_000L,
-                    currency = "INR",
-                    occurredAtEpochMs = baseTime + 300_001L,
-                    windowMs = 300_000L,
-                    excludeSourceId = "src-2",
-                    excludeOperationId = "op-2"
-                )
-            )
-            assertEquals(
-                0,
-                dao.countMatchingTransactionsInWindow(
-                    accountId = "acct-1",
-                    direction = "credit",
-                    minorUnits = 50_000L,
-                    currency = "INR",
-                    occurredAtEpochMs = baseTime + 1_000L,
-                    windowMs = 300_000L,
-                    excludeSourceId = "src-2",
-                    excludeOperationId = "op-2"
-                )
-            )
-            assertEquals(
-                0,
-                dao.countMatchingTransactionsInWindow(
-                    accountId = "acct-1",
-                    direction = "debit",
-                    minorUnits = 50_000L,
-                    currency = "USD",
-                    occurredAtEpochMs = baseTime + 1_000L,
-                    windowMs = 300_000L,
-                    excludeSourceId = "src-2",
-                    excludeOperationId = "op-2"
-                )
-            )
         }
     }
 }

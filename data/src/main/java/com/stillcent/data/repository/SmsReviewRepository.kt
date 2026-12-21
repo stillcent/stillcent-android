@@ -131,15 +131,9 @@ class SmsReviewRepository @Inject constructor(
     private val revisionDao: TransactionRevisionDao,
     private val accountDao: AccountDao
 ) {
-    suspend fun openCases(): List<SmsReviewCaseEntity> = dao.getOpenReviewCases()
-
     fun observeOpenCases(): Flow<List<SmsReviewCaseEntity>> = dao.observeOpenReviewCases()
 
-    fun observeOpenCaseCount(): Flow<Int> = dao.observeOpenReviewCaseCount()
-
     fun observeOpenReviewCount(): Flow<Int> = dao.observeOpenReviewCaseCount()
-
-    suspend fun activeOperations(): List<SmsProcessingOperationEntity> = dao.getActiveOperations()
 
     fun observeActiveOperations(): Flow<List<SmsProcessingOperationEntity>> =
         dao.observeActiveOperations()
@@ -298,26 +292,6 @@ class SmsReviewRepository @Inject constructor(
             isManualEntry = isManual
         )
     }
-
-    suspend fun countPossibleDuplicatesInWindow(
-        accountId: String,
-        direction: String,
-        minorUnits: Long,
-        currency: String,
-        occurredAtEpochMs: Long,
-        excludeSourceId: String? = null,
-        excludeOperationId: String? = null,
-        windowMs: Long = DUPLICATE_WINDOW_MS
-    ): Int = matchingDuplicatesInWindow(
-        accountId = accountId,
-        direction = direction,
-        minorUnits = minorUnits,
-        currency = currency,
-        occurredAtEpochMs = occurredAtEpochMs,
-        excludeSourceId = excludeSourceId,
-        excludeOperationId = excludeOperationId,
-        windowMs = windowMs
-    ).size
 
     suspend fun matchingDuplicatesInWindow(
         accountId: String,

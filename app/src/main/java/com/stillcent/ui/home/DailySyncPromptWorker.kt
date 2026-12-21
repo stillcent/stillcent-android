@@ -9,7 +9,7 @@ import com.stillcent.data.repository.SmsIngestionRepository
 import com.stillcent.pipeline.AlertSourcePreferences
 import com.stillcent.pipeline.AutomaticProcessingPreferences
 import com.stillcent.pipeline.PipelineService
-import com.stillcent.pipeline.SmsNotificationHelper
+import com.stillcent.pipeline.AlertNotificationHelper
 import com.stillcent.pipeline.SmsProcessingMode
 import com.stillcent.pipeline.sms.SmsPrefilter
 import com.stillcent.setup.AdaptiveHistoryScanPolicy
@@ -90,14 +90,14 @@ class DailySyncPromptWorker(
                     context = applicationContext,
                     generation = generation
                 )
-                SmsNotificationHelper.showDailySyncPromptNotification(
+                AlertNotificationHelper.showDailySyncPromptNotification(
                     context = applicationContext,
                     eligibleCount = eligibleCount,
                     syncNowPendingIntent = pendingIntent
                 )
             },
             cancelPromptNotification = {
-                SmsNotificationHelper.cancelDailySyncPromptNotification(applicationContext)
+                AlertNotificationHelper.cancelDailySyncPromptNotification(applicationContext)
             }
         )
     }

@@ -4,12 +4,9 @@ import com.stillcent.data.model.SmsSourceIdentity
 import com.stillcent.setup.SetupImportState
 import com.stillcent.setup.SetupImportStatus
 import com.stillcent.sms.SmsReader
-import com.stillcent.ui.smsprocessing.SmsPipelinePhase
-import com.stillcent.ui.smsprocessing.SmsPipelineTone
 import com.stillcent.ui.smsprocessing.SmsProcessingTarget
 import com.stillcent.ui.smsprocessing.SmsTelemetryStatus
 import com.stillcent.ui.smsprocessing.ownsManualProcessingTarget
-import com.stillcent.ui.smsprocessing.toSmsPipelineCardUiModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -60,23 +57,6 @@ class ManualSmsSyncStateTest {
             "2 eligible alerts could not be processed.",
             manualProcessingFailureError(2)?.message
         )
-
-        val fatalState = HomeSyncState(
-            status = HomeSyncState.Status.DONE,
-            syncError = "The on-device model is not prepared."
-        )
-        assertEquals(SmsPipelinePhase.ISSUE, fatalState.toSmsPipelineCardUiModel()?.phase)
-
-        val concurrentWinner = HomeSyncState(
-            status = HomeSyncState.Status.DONE,
-            queue = listOf(
-                SyncSmsItem("new", "AX-BANK", "Rs 100 debited", 1L, status = "synced"),
-                SyncSmsItem("existing", "AX-BANK", "Rs 200 debited", 2L, status = "already_saved")
-            )
-        )
-        val card = concurrentWinner.toSmsPipelineCardUiModel()
-        assertTrue(card!!.detail.contains("1 saved"))
-        assertTrue(card.detail.contains("1 already saved"))
 
         val needsAttention = manualSyncTerminalNotificationCopy(saved = 2, rejected = 1, failed = 1)
         val complete = manualSyncTerminalNotificationCopy(saved = 2, rejected = 1, failed = 0)
@@ -340,7 +320,7 @@ class ManualSmsSyncStateTest {
         assertFalse(sameQueuedSmsSource(broadcast, broadcast))
         assertFalse(sameQueuedSmsSource(first, first.copy(connector = "other_connector")))
 
-        val merged = mergeRecentScanQueue(
+        val merged = mergeRecentScanQueueWithCoverage(
             currentQueue = listOf(
                 SyncSmsItem(
                     id = broadcast.opaqueCandidateKey,
@@ -355,7 +335,7 @@ class ManualSmsSyncStateTest {
                 SmsReader.SmsMessage("AX-BANK", "Rs 500 debited", 1_000L, 1, "provider-1"),
                 SmsReader.SmsMessage("AX-BANK", "Rs 500 debited", 1_000L, 1, "provider-2")
             )
-        )
+        ).queue
         assertEquals(3, merged.size)
         assertEquals(3, merged.map { it.id }.toSet().size)
 
@@ -368,8 +348,8 @@ class ManualSmsSyncStateTest {
             providerMessageId = "invented-provider",
             sourceTimestamp = 1_000L
         )
-        val syncing = mergeRecentScanQueue(emptyList(), listOf(msg)).single().copy(status = "syncing")
-        val repeated = mergeRecentScanQueue(listOf(syncing), listOf(msg, msg))
+        val syncing = mergeRecentScanQueueWithCoverage(emptyList(), listOf(msg)).queue.single().copy(status = "syncing")
+        val repeated = mergeRecentScanQueueWithCoverage(listOf(syncing), listOf(msg, msg)).queue
         assertEquals(1, repeated.size)
         assertSame(syncing, repeated.single())
         assertEquals(1_000L, syncing.sourceTimestamp)
@@ -377,7 +357,7 @@ class ManualSmsSyncStateTest {
 
         // Provider identity conflicts keep every variant for authoritative admission.
         val original = SmsReader.SmsMessage("SYNTH", "Invented alert", 1_000L, 1, "conflict-id")
-        val queuedOriginal = mergeRecentScanQueue(emptyList(), listOf(original)).single()
+        val queuedOriginal = mergeRecentScanQueueWithCoverage(emptyList(), listOf(original)).queue.single()
         val conflicting = listOf(
             original.copy(body = "Different invented alert"),
             original.copy(address = "OTHER-SYNTH"),
@@ -385,20 +365,20 @@ class ManualSmsSyncStateTest {
             original.copy(sourceTimestamp = 999L),
             original.copy(date = 1_001L)
         )
-        val withConflicts = mergeRecentScanQueue(listOf(queuedOriginal), conflicting)
+        val withConflicts = mergeRecentScanQueueWithCoverage(listOf(queuedOriginal), conflicting).queue
         assertEquals(6, withConflicts.size)
         assertEquals(6, withConflicts.map { it.id }.toSet().size)
-        assertEquals(withConflicts, mergeRecentScanQueue(withConflicts, listOf(original) + conflicting))
+        assertEquals(withConflicts, mergeRecentScanQueueWithCoverage(withConflicts, listOf(original) + conflicting).queue)
 
         // Provider-less deliveries never collapse or lend state to provider rows.
         val providerLess = SmsReader.SmsMessage("SYNTH", "Invented alert", 1_000L, 1)
-        val dupes = mergeRecentScanQueue(emptyList(), listOf(providerLess, providerLess))
+        val dupes = mergeRecentScanQueueWithCoverage(emptyList(), listOf(providerLess, providerLess)).queue
         assertEquals(2, dupes.size)
         val failedProviderLess = dupes.first().copy(status = "error")
-        val plusProvider = mergeRecentScanQueue(
+        val plusProvider = mergeRecentScanQueueWithCoverage(
             listOf(failedProviderLess),
             listOf(providerLess.copy(providerMessageId = "provider-x"))
-        )
+        ).queue
         assertEquals(2, plusProvider.size)
         assertEquals("pending", plusProvider.last().status)
     }
@@ -408,12 +388,12 @@ class ManualSmsSyncStateTest {
         val original = SmsReader.SmsMessage("SYNTH", "Invented alert", 1_000L, 1, "invented-provider")
         val conflicting = original.copy(body = "Different invented alert")
         val providerLess = original.copy(providerMessageId = null)
-        val unscanned = mergeRecentScanQueue(
+        val unscanned = mergeRecentScanQueueWithCoverage(
             emptyList(),
             listOf(original.copy(providerMessageId = "unscanned-provider"))
-        ).single()
+        ).queue.single()
 
-        val current = mergeRecentScanQueue(listOf(unscanned), listOf(original))
+        val current = mergeRecentScanQueueWithCoverage(listOf(unscanned), listOf(original)).queue
         val merged = mergeRecentScanQueueWithCoverage(current, listOf(original, conflicting, providerLess))
         assertEquals(3, merged.scannedCandidateKeys.size)
         assertFalse(unscanned.id in merged.scannedCandidateKeys)
@@ -478,18 +458,6 @@ class ManualSmsSyncStateTest {
         assertEquals(1, progress.recentRetainedReviewCount)
         assertFalse(progress.hasIncompleteRecentProcessing)
         assertFalse(progress.recentProcessingNeedsAttention)
-
-        val card = HomeSyncState(
-            status = HomeSyncState.Status.DONE,
-            queue = listOf(scrubbed)
-        ).toSmsPipelineCardUiModel()!!
-        assertEquals(SmsPipelinePhase.COMPLETE, card.phase)
-        assertEquals(SmsPipelineTone.SUCCESS, card.tone)
-        assertEquals("REVIEW", card.badge)
-        assertEquals("Sync complete · review needed", card.title)
-        assertTrue(card.detail.contains("1 for review"))
-        assertFalse(card.detail.contains("incomplete"))
-        assertEquals("Saved for your review", card.stepValue)
 
         assertEquals(SmsTelemetryStatus.RETAINED_REVIEW, SmsTelemetryStatus.fromStorageStatus("retained_review"))
         val notification = manualSyncTerminalNotificationCopy(

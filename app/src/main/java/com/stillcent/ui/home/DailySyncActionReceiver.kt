@@ -6,7 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.util.Log
 import com.stillcent.pipeline.AlertSourcePreferences
-import com.stillcent.pipeline.SmsNotificationHelper
+import com.stillcent.pipeline.AlertNotificationHelper
 import com.stillcent.setup.SetupImportStore
 import com.stillcent.sms.SmsRepository
 import com.stillcent.ui.onboarding.OnboardingRunGenerationStore
@@ -47,7 +47,7 @@ class DailySyncActionReceiver : BroadcastReceiver() {
             )
         } catch (error: Exception) {
             Log.e(TAG, "Daily sync action dependency lookup failed", error)
-            SmsNotificationHelper.cancelDailySyncPromptNotification(appContext)
+            AlertNotificationHelper.cancelDailySyncPromptNotification(appContext)
             return
         }
 
@@ -63,7 +63,7 @@ class DailySyncActionReceiver : BroadcastReceiver() {
             smsRepository = entryPoint.smsRepository(),
             alertSourcePreferences = entryPoint.alertSourcePreferences(),
             cancelPromptNotification = {
-                SmsNotificationHelper.cancelDailySyncPromptNotification(appContext)
+                AlertNotificationHelper.cancelDailySyncPromptNotification(appContext)
             },
             startSyncService = { runId ->
                 SyncService.start(appContext, runId)

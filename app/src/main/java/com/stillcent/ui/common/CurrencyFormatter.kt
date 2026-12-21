@@ -70,32 +70,6 @@ internal object CurrencyFormatter {
         return formatDecimal(decimal, code, if (showDecimals) scale else 0)
     }
 
-    fun formatTransactionAmount(
-        transaction: Transaction,
-        fallbackCurrency: String = "INR",
-        signed: Boolean = true
-    ): String {
-        val code = normalizeCode(transaction.currencyCode, fallbackCurrency)
-        val formatted = if (transaction.exactMinorUnits != null && !transaction.currencyCode.isNullOrBlank()) {
-            formatMinorUnits(
-                minorUnits = transaction.exactMinorUnits!!,
-                currencyCode = code,
-                fallbackCurrency = fallbackCurrency,
-                showDecimals = true
-            )
-        } else {
-            formatAmount(
-                amount = transaction.amount,
-                currencyCode = code,
-                fallbackCurrency = fallbackCurrency,
-                showDecimals = true
-            )
-        }
-        if (!signed) return formatted
-        val prefix = if (transaction.type == TransactionType.CREDIT) "+" else "−"
-        return "$prefix$formatted"
-    }
-
     private fun formatDecimal(
         value: BigDecimal,
         currencyCode: String,

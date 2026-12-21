@@ -260,7 +260,7 @@ class SmsProcessingRecoveryDeviceTest {
         val review = database.smsProcessingDao().getReviewCase(reviewId)!!
         assertEquals(replay.id, review.currentOperationId)
         assertEquals("[\"extractor_malformed_json\"]", review.reasonCodesJson)
-        assertEquals(replay.id, store.reviewV2Extension(reviewId)?.operationId)
+        assertEquals(replay.id, database.smsProcessingDao().getReviewCaseV2Extension(reviewId)?.operationId)
         assertEquals("interrupted", database.smsProcessingDao().getOperation(first.id)?.state)
         assertEquals("retain_review", database.smsProcessingDao().getOperation(replay.id)?.state)
     }
@@ -288,7 +288,7 @@ class SmsProcessingRecoveryDeviceTest {
         val review = database.smsProcessingDao().getReviewCase(reviewId)!!
         assertEquals(replay.id, review.currentOperationId)
         assertEquals("[\"extractor_malformed_json\"]", review.reasonCodesJson)
-        assertEquals(replay.id, store.reviewV2Extension(reviewId)?.operationId)
+        assertEquals(replay.id, database.smsProcessingDao().getReviewCaseV2Extension(reviewId)?.operationId)
         assertTrue(review.stableEventIdsJson.contains(first.stableEventId))
         assertTrue(review.stableEventIdsJson.contains(replay.stableEventId))
     }

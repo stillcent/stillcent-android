@@ -220,11 +220,6 @@ internal class LlamaEngine(
     private fun wasStopped(handle: Long, operationId: Long): Boolean =
         nativeWasStopped(handle, operationId)
 
-    // Kept module-internal for focused storage/hash unit tests.
-    fun computeSha256(input: String): String = storage.sha256(input)
-
-    fun getModelStorageDir(): File = storage.modelDirectory
-
     companion object {
         init {
             try {
