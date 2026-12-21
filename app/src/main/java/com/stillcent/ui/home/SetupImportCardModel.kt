@@ -99,13 +99,11 @@ internal fun setupImportCardModel(
             eyebrow = "FINISHING SAFELY",
             title = "Finishing alert processing",
             body = if (permissionNeeded) {
-                "SMS access is off. The final import commit has crossed its " +
-                    "persistence boundary and is finishing; verified results " +
-                    "remain available."
+                "SMS access is off. Finishing the current save; transactions " +
+                    "already saved remain available."
             } else {
-                "The final completion boundary has started. Verified " +
-                    "results and coverage are being finalized. Completed " +
-                    "saves remain on this device."
+                "Finishing the current alert batch. Saved transactions " +
+                    "remain safely on this device."
             },
             showProgress = true
         )
@@ -174,10 +172,10 @@ internal fun setupImportCardModel(
             },
             body = manualError?.let { error ->
                 if (error.code.startsWith("RECENT_")) {
-                    "${error.message} Your previously verified coverage is unchanged."
+                    "${error.message} Your previous scan history is unchanged."
                 } else {
-                    "${error.message} The verified provider range is preserved; " +
-                        "a new scan can safely rediscover unfinished messages."
+                    "${error.message} Previously checked messages stay saved; " +
+                        "a new scan can safely pick up unfinished messages."
                 }
             } ?: buildString {
                 if (unfinishedCount > 0) {
@@ -249,7 +247,7 @@ internal fun setupImportCardModel(
             isCancelling ->
                 "SMS access is off. Stopping the active on-device operation safely; completed saves remain available."
             isFinishing ->
-                "SMS access is off. A save that already crossed the persistence boundary is finishing; completed saves remain available."
+                "SMS access is off. Finishing the current save; transactions already saved remain available."
             else ->
                 "StillCent cannot scan or capture alerts while SMS access is off. Existing encrypted transactions stay available."
         },
@@ -296,7 +294,7 @@ internal fun setupImportCardModel(
             isCancelling ->
                 "Finishing the current on-device operation safely. Completed saves remain on this device."
             isFinishing ->
-                "The completion boundary has started. Verified results and coverage are being finalized."
+                "Finishing up the scan and saving your latest results."
             else ->
                 "Messages are filtered locally before any model parsing. This state is saved so an interruption is visible."
         },
@@ -322,7 +320,7 @@ internal fun setupImportCardModel(
             isCancelling ->
                 "Finishing the current on-device operation safely. Completed saves remain on this device."
             isFinishing ->
-                "The final completion boundary has started. Completed saves remain on this device."
+                "Finishing the current save. Completed saves remain on this device."
             else ->
                 "Each candidate is processed on this device. Saved transactions keep their encrypted source evidence; rejected messages are not retained long-term."
         },
@@ -351,9 +349,9 @@ internal fun setupImportCardModel(
             )
         } else {
             SetupImportCardModel(
-                eyebrow = "READY · COVERAGE UNKNOWN",
+                eyebrow = "READY",
                 title = "Your previous setup is preserved",
-                body = "This app version cannot verify when the legacy import last succeeded. Run a scan to establish truthful coverage.",
+                body = "Run a quick scan to check your recent messages and bring your ledger up to date.",
                 primaryAction = SetupCardAction.SCAN_RECENT,
                 primaryLabel = "Scan recent messages"
             )
@@ -415,8 +413,7 @@ internal fun setupImportCardModel(
             eyebrow = "STOPPING SAFELY",
             title = "Finishing SMS stop",
             body =
-                "Runtime cleanup and foreground feedback are finishing. " +
-                    "Completed saves remain on this device.",
+                "Wrapping up safely. Completed saves remain on this device.",
             evidence = scanEvidence(state),
             showProgress = true
         )
@@ -424,8 +421,7 @@ internal fun setupImportCardModel(
             eyebrow = "FINISHING SAFELY",
             title = "Finishing alert processing",
             body =
-                "A save that already crossed the persistence boundary is " +
-                    "finishing. Completed saves remain on this device.",
+                "Finishing the current save. Completed saves remain on this device.",
             evidence = scanEvidence(state),
             showProgress = true
         )

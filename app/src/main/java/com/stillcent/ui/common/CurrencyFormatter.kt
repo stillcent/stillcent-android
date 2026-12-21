@@ -37,6 +37,16 @@ internal object CurrencyFormatter {
         }
     }
 
+    fun displayLabelFor(currencyCode: String): String {
+        val code = normalizeCode(currencyCode)
+        val symbol = symbolFor(code)
+        val prefix = if (symbol.equals(code, ignoreCase = true)) code else "$symbol $code"
+        val displayName = runCatching {
+            Currency.getInstance(code).getDisplayName(Locale.getDefault())
+        }.getOrNull()?.trim()?.takeIf { it.isNotEmpty() && !it.equals(code, ignoreCase = true) }
+        return if (displayName != null) "$prefix — $displayName" else prefix
+    }
+
     fun formatAmount(
         amount: Double,
         currencyCode: String?,

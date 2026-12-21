@@ -132,28 +132,28 @@ class Phase2ShellAndInspectorComposeTest {
         }
 
         // Open from Home active strip
-        composeRule.onNodeWithText("Local engine active").assertIsDisplayed()
+        composeRule.onNodeWithText("Reading alerts on this phone").assertIsDisplayed()
         composeRule.onNodeWithTag("home-live-inspect-button").performClick()
 
-        composeRule.onNodeWithText("Live Engine Inspector").assertIsDisplayed()
-        composeRule.onNodeWithText("SINGLE CANONICAL SHEET · ANDROID").assertIsDisplayed()
-        composeRule.onNodeWithText("1 · Deterministic Prefilter").assertIsDisplayed()
-        composeRule.onNodeWithText("2 · Local Prompt & Context").assertIsDisplayed()
-        composeRule.onNodeWithText("3 · Grounded Selection").assertIsDisplayed()
-        composeRule.onNodeWithText("4 · Encrypted Persistence").assertIsDisplayed()
-        composeRule.onNodeWithText("LIVE DECODED TOKENS").assertIsDisplayed()
+        composeRule.onNodeWithText("Syncing Alerts").assertIsDisplayed()
+        composeRule.onNodeWithText("ON-DEVICE · PRIVATE").assertIsDisplayed()
+        composeRule.onNodeWithText("1 · Prefilter").assertIsDisplayed()
+        composeRule.onNodeWithText("2 · Local Extraction").assertIsDisplayed()
+        composeRule.onNodeWithText("3 · Verification").assertIsDisplayed()
+        composeRule.onNodeWithText("4 · Encrypted Save").assertIsDisplayed()
+        composeRule.onNodeWithText("LIVE OUTPUT").assertIsDisplayed()
         composeRule.onNodeWithText("{\"amount\":\"640.00\",\"merchant\":\"Blue Tokai\"}")
             .assertIsDisplayed()
 
         // Close and reopen from Transactions live row
         composeRule.onNodeWithTag("live-inspector-close").performClick()
-        composeRule.onNodeWithText("Live Engine Inspector").assertDoesNotExist()
+        composeRule.onNodeWithText("Syncing Alerts").assertDoesNotExist()
 
         composeRule.onNodeWithTag("transactions-live-tokens-button").performClick()
-        composeRule.onNodeWithText("Live Engine Inspector").assertIsDisplayed()
+        composeRule.onNodeWithText("Syncing Alerts").assertIsDisplayed()
 
         // Stop dispatches exact target
-        composeRule.onNodeWithText("Stop Active Sync").performClick()
+        composeRule.onNodeWithText("Stop Sync").performClick()
         composeRule.runOnIdle {
             assertEquals(listOf(target), stoppedTargets)
         }
@@ -194,8 +194,8 @@ class Phase2ShellAndInspectorComposeTest {
             }
         }
 
-        composeRule.onNodeWithText("Live Engine Inspector").assertIsDisplayed()
+        composeRule.onNodeWithText("Syncing Alerts").assertIsDisplayed()
         composeRule.onNodeWithTag("live-inspector-stop").assertDoesNotExist()
-        composeRule.onNodeWithText("Stop Active Sync").assertDoesNotExist()
+        composeRule.onNodeWithText("Stop Sync").assertDoesNotExist()
     }
 }

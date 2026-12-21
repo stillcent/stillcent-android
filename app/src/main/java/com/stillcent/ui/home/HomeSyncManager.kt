@@ -755,12 +755,16 @@ class HomeSyncManager private constructor(
                     nowMillis = System.currentTimeMillis()
                 )
                 val rawMessages = if (smsEnabled) {
+                    val liveSmsMinDate = alertSourcePreferences
+                        ?.liveSmsSyncStartMillis()
+                        ?.takeIf { it > 0L && !durableRecent.hasVerifiedCoverage }
                     smsRepository.fetchHistory(
                         daysBack = scanWindowDays,
                         // Persisted coverage must describe a complete provider read,
                         // not the first page of a potentially larger inbox window.
                         limit = Int.MAX_VALUE,
-                        maxDate = providerMaxDate
+                        maxDate = providerMaxDate,
+                        minDate = liveSmsMinDate
                     )
                 } else {
                     emptyList()

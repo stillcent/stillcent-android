@@ -62,7 +62,7 @@ class OnboardingSyncManager @Inject constructor(
     val syncState: StateFlow<OnboardingSyncState> = _syncState.asStateFlow()
 
     fun startOnboarding(context: Context, slm: SlmTier) {
-        startRun(context, slm, RunPurpose.INITIAL_SETUP)
+        startRun(context, slm, RunPurpose.INITIAL_SETUP, runHistoricalSmsScan = false)
     }
 
     fun startHistoricalImport(
@@ -74,7 +74,8 @@ class OnboardingSyncManager @Inject constructor(
             context = context,
             slm = slm,
             purpose = RunPurpose.INITIAL_SETUP,
-            coveredWindowDays = coveredWindowDays
+            coveredWindowDays = coveredWindowDays,
+            runHistoricalSmsScan = true
         )
     }
 
@@ -95,7 +96,8 @@ class OnboardingSyncManager @Inject constructor(
             context = context,
             slm = slm,
             purpose = RunPurpose.INITIAL_SETUP,
-            resumeWindowDays = resumeWindowDays
+            resumeWindowDays = resumeWindowDays,
+            runHistoricalSmsScan = true
         )
     }
 
@@ -108,7 +110,8 @@ class OnboardingSyncManager @Inject constructor(
         slm: SlmTier,
         purpose: RunPurpose,
         coveredWindowDays: Int? = null,
-        resumeWindowDays: Int? = null
+        resumeWindowDays: Int? = null,
+        runHistoricalSmsScan: Boolean = false
     ) {
         val stateBeforeAdmission = _syncState.value
         if (stateBeforeAdmission.isRunning) return
@@ -179,11 +182,15 @@ class OnboardingSyncManager @Inject constructor(
             return
         }
         if (purpose == RunPurpose.INITIAL_SETUP) {
-            val requestedWindowDays = initialHistoryWindowDays(
-                policy = historyScanPolicy,
-                coveredWindowDays = coveredWindowDays,
-                resumeWindowDays = resumeWindowDays
-            )
+            val requestedWindowDays = if (runHistoricalSmsScan) {
+                initialHistoryWindowDays(
+                    policy = historyScanPolicy,
+                    coveredWindowDays = coveredWindowDays,
+                    resumeWindowDays = resumeWindowDays
+                )
+            } else {
+                null
+            }
             try {
                 setupImportStore?.update { setup ->
                     setup.copy(
@@ -193,6 +200,7 @@ class OnboardingSyncManager @Inject constructor(
                         activeScanWindowDays = requestedWindowDays,
                         activeScanProviderMaxDateMillis =
                             if (
+                                runHistoricalSmsScan &&
                                 resumeWindowDays != null &&
                                 setup.activeScanWindowDays == resumeWindowDays
                             ) {
@@ -244,6 +252,7 @@ class OnboardingSyncManager @Inject constructor(
             resumeWindowDays?.let {
                 putExtra(EXTRA_RESUME_HISTORY_WINDOW_DAYS, it)
             }
+            putExtra(EXTRA_RUN_HISTORICAL_SMS_SCAN, runHistoricalSmsScan)
         }
         runGenerationStore.stamp(intent, requestedGeneration)
         try {
@@ -869,6 +878,8 @@ class OnboardingSyncManager @Inject constructor(
             "com.stillcent.ui.onboarding.EXTRA_COVERED_HISTORY_WINDOW_DAYS"
         internal const val EXTRA_RESUME_HISTORY_WINDOW_DAYS =
             "com.stillcent.ui.onboarding.EXTRA_RESUME_HISTORY_WINDOW_DAYS"
+        internal const val EXTRA_RUN_HISTORICAL_SMS_SCAN =
+            "com.stillcent.ui.onboarding.EXTRA_RUN_HISTORICAL_SMS_SCAN"
     }
 }
 

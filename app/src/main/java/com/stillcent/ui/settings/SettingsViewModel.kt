@@ -740,6 +740,35 @@ class SettingsViewModel private constructor(
         refreshPermissionHealth()
     }
 
+    fun startPastSmsImport() {
+        if (alertSourcePreferences?.bankSmsEnabled?.value != true) return
+        val perms = permissionHealthReader.read()
+        if (!perms.readSmsPermissionGranted || !perms.receiveSmsPermissionGranted) return
+        val setup = setupImportStore.state.value
+        if (!setup.modelPrepared) return
+        if (
+            onboardingSyncManager.syncState.value.isRunning ||
+            homeSyncManager.syncState.value.status in setOf(
+                HomeSyncState.Status.SCANNING,
+                HomeSyncState.Status.SYNCING,
+                HomeSyncState.Status.CANCELLING
+            ) ||
+            homeSyncManager.manualOperationReservation.value != null
+        ) {
+            return
+        }
+        val activeSlm = resolveActiveSlmTier(
+            context = context,
+            modelStorageDir = modelStorage.modelDirectory,
+            device = deviceCapabilities.assessDevice()
+        ) ?: SlmTier.DEFAULT_ONBOARDING_SLM
+        onboardingSyncManager.startHistoricalImport(
+            context = context,
+            slm = activeSlm,
+            coveredWindowDays = setup.coverageWindowDays
+        )
+    }
+
     fun setMonitoredAppEnabled(packageName: String, enabled: Boolean) {
         viewModelScope.launch(ioDispatcher) {
             monitoredAppsRepository?.setAppEnabled(packageName, enabled)
@@ -940,6 +969,9 @@ class SettingsViewModel private constructor(
             try {
                 automaticProcessingPreferences.setMode(mode) {
                     smsWorkController.discardPendingAutomaticWork()
+                }
+                if (mode == SmsProcessingMode.INSTANT) {
+                    smsWorkScheduler.drainPendingManualCandidates()
                 }
                 dailySyncPromptScheduler.reconcileSchedule(forceReplace = true)
             } catch (cancelled: CancellationException) {

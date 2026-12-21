@@ -36,6 +36,13 @@ sealed class Screen(
         unselectedIcon = Icons.Outlined.Settings
     )
 
+    data object Diagnostics : Screen(
+        route = "settings/diagnostics",
+        label = "Diagnostics",
+        selectedIcon = Icons.Filled.Settings,
+        unselectedIcon = Icons.Outlined.Settings
+    )
+
     data object Reviews : Screen(
         route = "reviews",
         label = "Reviews",

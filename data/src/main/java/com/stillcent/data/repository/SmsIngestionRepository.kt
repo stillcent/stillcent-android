@@ -325,6 +325,18 @@ class SmsIngestionRepository @Inject constructor(
     suspend fun pendingManualCandidates(): List<QueuedSmsCandidate> =
         candidateDao.getPendingManualCandidates().map { it.toDomain() }
 
+    fun observePendingManualCandidateCount(): Flow<Int> =
+        candidateDao.observePendingManualCount()
+
+    suspend fun promotePendingManualToAutomatic(
+        nowMillis: Long = System.currentTimeMillis()
+    ): List<String> = appDatabase.withTransaction {
+        val keys = candidateDao.getPendingManualKeys()
+        if (keys.isEmpty()) return@withTransaction emptyList()
+        candidateDao.promotePendingManualToAutomatic(updatedAt = nowMillis)
+        keys
+    }
+
     suspend fun pendingCount(): Int = candidateDao.count()
 
     fun observePendingCandidateCount(): Flow<Int> = candidateDao.observeCount()

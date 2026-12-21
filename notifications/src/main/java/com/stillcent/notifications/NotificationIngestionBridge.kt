@@ -140,6 +140,54 @@ class NotificationIngestionBridge @Inject constructor(
         }
     }
 
+    /**
+     * Ingests a synthetic [NotificationPayloadExtractor.RawPayload] through the exact
+     * same extraction, allowlist, debounce, prefilter, and scheduling pipeline used for
+     * live [StatusBarNotification] events. Intended for debug/instrumentation harnesses.
+     */
+    suspend fun ingestRawPayload(
+        raw: NotificationPayloadExtractor.RawPayload,
+        forceManualSyncOnly: Boolean = false
+    ): AlertNotificationScheduler.ScheduleOutcome {
+        val packageName = raw.packageName.trim()
+        if (packageName.isBlank() || packageName == context.packageName) {
+            return AlertNotificationScheduler.ScheduleOutcome.Ignored
+        }
+        val deletionEpochAtStart = alertSourcePreferences.currentDeletionEpoch()
+        if (!alertSourcePreferences.appNotificationsEnabled.value ||
+            alertSourcePreferences.isEraseInProgress()
+        ) {
+            return AlertNotificationScheduler.ScheduleOutcome.Ignored
+        }
+        val monitoredEntry = monitoredAppsRepository.getEntry(packageName)
+        if (monitoredEntry == null || !monitoredEntry.enabled) {
+            return AlertNotificationScheduler.ScheduleOutcome.Ignored
+        }
+        return when (
+            val extracted = NotificationPayloadExtractor.extract(
+                raw = raw,
+                selfPackageName = context.packageName,
+                appDisplayName = monitoredEntry.displayName,
+                appCategory = monitoredEntry.category
+            )
+        ) {
+            is NotificationPayloadExtractor.Outcome.Dropped ->
+                AlertNotificationScheduler.ScheduleOutcome.Ignored
+
+            is NotificationPayloadExtractor.Outcome.SensitiveRedacted -> {
+                alertSourcePreferences.incrementSensitiveRedactionCount()
+                AlertNotificationScheduler.ScheduleOutcome.Ignored
+            }
+
+            is NotificationPayloadExtractor.Outcome.Extracted ->
+                processExtractedPayload(
+                    extracted = extracted,
+                    deletionEpochAtStart = deletionEpochAtStart,
+                    forceManualSyncOnly = forceManualSyncOnly
+                )
+        }
+    }
+
     internal suspend fun processExtractedPayload(
         extracted: NotificationPayloadExtractor.Outcome.Extracted,
         deletionEpochAtStart: Long,

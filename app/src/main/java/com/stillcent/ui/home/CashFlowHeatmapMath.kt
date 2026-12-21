@@ -397,7 +397,7 @@ object CashFlowHeatmapMath {
         }
 
         val activityTitle = if (effectiveSelectedDay != null) {
-            "ENTRIES · ${formatDayHeading(effectiveSelectedDay, today)}"
+            formatDayHeading(effectiveSelectedDay, today)
         } else {
             "RECENT ACTIVITY"
         }

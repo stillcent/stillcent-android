@@ -432,6 +432,7 @@ class SettingsViewModelTest {
                 fixture.dailySyncPromptScheduler.reconcileSchedule(forceReplace = true)
             }
             coVerify(atLeast = 1) { fixture.smsWorkController.discardPendingAutomaticWork() }
+            coVerify(exactly = 1) { fixture.smsWorkScheduler.drainPendingManualCandidates() }
 
             viewModel.setSmsProcessingMode(SmsProcessingMode.MANUAL)
             runCurrent()
@@ -1151,6 +1152,8 @@ class SettingsViewModelTest {
         val onboardingSync: OnboardingSyncManager
             get() = onboardingSyncManager
 
+        val smsWorkScheduler: SmsWorkScheduler = mockk(relaxed = true)
+
         fun createViewModel(
             appearancePreferences: AppearancePreferences = mockk<AppearancePreferences>(relaxed = true).apply {
                 every { appearanceMode } returns MutableStateFlow(AppearanceMode.AUTO)
@@ -1158,7 +1161,6 @@ class SettingsViewModelTest {
         ): SettingsViewModel {
             val processingConfiguration = mockk<ProcessingConfigurationRepository>(relaxed = true)
             every { processingConfiguration.confirmedPrimaryCurrency() } returns "INR"
-            val smsWorkScheduler = mockk<SmsWorkScheduler>(relaxed = true)
             return SettingsViewModel(
                 context = context,
                 deviceCapabilities = deviceCapabilities,

@@ -285,7 +285,7 @@ class SetupImportCardPresentationTest {
         assertEquals("Finishing alert processing", finishingProcessing.title)
         assertEquals(null, finishingProcessing.primaryAction)
         assertTrue(finishingProcessing.showProgress)
-        assertTrue(finishingProcessing.body.contains("completion boundary"))
+        assertTrue(finishingProcessing.body.contains("Finishing the current alert batch"))
 
         listOf(
             SetupImportState(status = SetupImportStatus.READY, modelPrepared = true),
@@ -333,7 +333,7 @@ class SetupImportCardPresentationTest {
     fun `model upgrade running overrides setup card actions while idle ready preserves coverage`() {
         val ready = SetupImportState(status = SetupImportStatus.READY, modelPrepared = true)
         val idle = setupImportCardModel(state = ready)
-        assertEquals("READY · COVERAGE UNKNOWN", idle.eyebrow)
+        assertEquals("READY", idle.eyebrow)
         assertEquals(SetupCardAction.SCAN_RECENT, idle.primaryAction)
         assertFalse(idle.showProgress)
 
@@ -446,7 +446,7 @@ class SetupImportCardPresentationTest {
         )
         assertEquals("Finishing alert processing", permissionFinishing.title)
         assertEquals(null, permissionFinishing.primaryAction)
-        assertTrue(permissionFinishing.body.contains("persistence boundary"))
+        assertTrue(permissionFinishing.body.contains("Finishing the current save"))
 
         val permissionIdle = setupImportCardModel(
             state = SetupImportState(status = SetupImportStatus.PERMISSION_NEEDED, modelPrepared = true)
@@ -493,12 +493,12 @@ class SetupImportCardPresentationTest {
         assertEquals("The recent SMS scan did not finish", failedRecent.title)
         assertEquals(SetupCardAction.RETRY_RECENT_SYNC, failedRecent.primaryAction)
         assertEquals(SetupCardActionTarget.RETRY_RECENT_SYNC, failedRecent.primaryAction!!.target())
-        assertTrue(failedRecent.body.contains("previously verified coverage"))
+        assertTrue(failedRecent.body.contains("previous scan history is unchanged"))
 
         val legacyReady = SetupImportState(status = SetupImportStatus.READY, modelPrepared = true)
         assertFalse(legacyReady.hasVerifiedCoverage)
         val legacyCard = setupImportCardModel(legacyReady)
-        assertEquals("READY · COVERAGE UNKNOWN", legacyCard.eyebrow)
+        assertEquals("READY", legacyCard.eyebrow)
         assertEquals(SetupCardAction.SCAN_RECENT, legacyCard.primaryAction)
     }
 

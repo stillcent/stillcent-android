@@ -76,12 +76,12 @@ fun ReviewDetailScreen(
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Review saved alert",
+                            text = "Confirm Transaction",
                             color = colors.inkPrimary,
                             style = AppTypography.titleSmallBold.copy(fontSize = 17.sp)
                         )
                         Text(
-                            text = "GROUNDED EVIDENCE VERIFICATION",
+                            text = "QUICK CHECK",
                             color = colors.inkMuted,
                             style = AppTypography.eyebrow
                         )

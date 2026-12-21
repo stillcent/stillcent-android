@@ -242,7 +242,7 @@ class Phase4TimelineAndEditorComposeTest {
         }
 
         // Review mode context banner
-        composeRule.onNodeWithTag("grounded-editor-eyebrow").assertTextContains("GROUNDED WORD REVIEW")
+        composeRule.onNodeWithTag("grounded-editor-eyebrow").assertTextContains("QUICK CHECK")
         composeRule.onNodeWithTag("grounded-editor-context-banner").assertIsDisplayed()
         composeRule.onNodeWithText("Why review: Low confidence counterparty").assertIsDisplayed()
 

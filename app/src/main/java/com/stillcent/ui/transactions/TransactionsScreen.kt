@@ -115,6 +115,10 @@ fun TransactionsScreen(
     onInspectLiveEngine: (SmsProcessingTarget?) -> Unit = {},
     jumpToDateIso: String? = null,
     onConsumeJumpToDate: () -> Unit = {},
+    filterCounterparty: String? = null,
+    onConsumeFilterCounterparty: () -> Unit = {},
+    filterAccountId: String? = null,
+    onConsumeFilterAccount: () -> Unit = {},
     viewModel: TransactionsViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -171,6 +175,20 @@ fun TransactionsScreen(
             onConsumeJumpToDate()
         }
     }
+    LaunchedEffect(filterCounterparty) {
+        if (filterCounterparty != null) {
+            isSearching = true
+            viewModel.applyStatementCounterpartyFilter(filterCounterparty)
+            onConsumeFilterCounterparty()
+        }
+    }
+    LaunchedEffect(filterAccountId) {
+        if (filterAccountId != null) {
+            isSearching = false
+            viewModel.applyStatementAccountFilter(filterAccountId)
+            onConsumeFilterAccount()
+        }
+    }
 
     val showPinnedReviews = state.reviewCases.isNotEmpty() && state.searchQuery.isBlank()
     val reviewCardCount = if (showPinnedReviews) 1 else 0
@@ -225,6 +243,7 @@ fun TransactionsScreen(
             selectedAccountId = state.selectedAccountId,
             hasUnassignedAccounts = state.hasUnassignedAccounts,
             isSyncActive = activeLiveSummary != null,
+            showSyncButton = state.bankSmsEnabled || activeLiveSummary != null,
             onOpenSearch = { isSearching = true },
             onCloseSearch = {
                 isSearching = false
@@ -430,6 +449,7 @@ fun TransactionsScreen(
             onDelete = {
                 viewModel.deleteTransaction(selectedTx.id)
             },
+            onLoadAuditDetails = viewModel::loadAuditDetails,
             onDismiss = { viewModel.selectTransaction(null) }
         )
     }
@@ -529,6 +549,7 @@ internal fun TransactionsTopChrome(
     onSyncClick: () -> Unit,
     onSelectDirection: (TimelineDirectionFilter) -> Unit,
     onSelectAccount: (String) -> Unit,
+    showSyncButton: Boolean = true,
     onAddClick: (() -> Unit)? = null
 ) {
     val colors = StillCentTheme.colors
@@ -676,39 +697,41 @@ internal fun TransactionsTopChrome(
                             )
                         }
 
-                        Row(
-                            modifier = Modifier
-                                .height(32.dp)
-                                .clip(RoundedCornerShape(DirectionBRadii.chip))
-                                .background(colors.surface)
-                                .border(
-                                    BorderStroke(
-                                        DirectionBRadii.hairline,
-                                        if (isSyncActive) colors.vermilion else colors.rule
-                                    ),
-                                    RoundedCornerShape(DirectionBRadii.chip)
+                        if (showSyncButton) {
+                            Row(
+                                modifier = Modifier
+                                    .height(32.dp)
+                                    .clip(RoundedCornerShape(DirectionBRadii.chip))
+                                    .background(colors.surface)
+                                    .border(
+                                        BorderStroke(
+                                            DirectionBRadii.hairline,
+                                            if (isSyncActive) colors.vermilion else colors.rule
+                                        ),
+                                        RoundedCornerShape(DirectionBRadii.chip)
+                                    )
+                                    .clickable(role = Role.Button, onClick = onSyncClick)
+                                    .padding(horizontal = 10.dp)
+                                    .testTag("timeline-sync-button"),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Sync,
+                                    contentDescription = null,
+                                    tint = if (isSyncActive) colors.vermilion else colors.inkPrimary,
+                                    modifier = Modifier.size(14.dp)
                                 )
-                                .clickable(role = Role.Button, onClick = onSyncClick)
-                                .padding(horizontal = 10.dp)
-                                .testTag("timeline-sync-button"),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Sync,
-                                contentDescription = null,
-                                tint = if (isSyncActive) colors.vermilion else colors.inkPrimary,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Text(
-                                text = "Sync",
-                                color = if (isSyncActive) colors.vermilion else colors.inkPrimary,
-                                style = MaterialTheme.typography.labelMedium.copy(
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Medium
-                                ),
-                                maxLines = 1
-                            )
+                                Text(
+                                    text = "Sync",
+                                    color = if (isSyncActive) colors.vermilion else colors.inkPrimary,
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Medium
+                                    ),
+                                    maxLines = 1
+                                )
+                            }
                         }
                     }
                 }
@@ -872,14 +895,14 @@ internal fun PinnedNeedsReviewInboxCard(
                             .background(colors.vermilion, CircleShape)
                     )
                     Text(
-                        text = "NEEDS REVIEW (${reviewInboxItems.size})",
+                        text = "NEEDS CONFIRMATION (${reviewInboxItems.size})",
                         color = colors.vermilion,
                         style = AppTypography.eyebrowBold,
                         maxLines = 1
                     )
                 }
                 Text(
-                    text = "Tap to ground",
+                    text = "Tap to confirm",
                     color = colors.inkMuted,
                     style = AppTypography.timestamp,
                     maxLines = 1
@@ -1327,7 +1350,7 @@ private fun TimelineEmptyState(hasActiveFilter: Boolean) {
         modifier = Modifier.testTag("timeline-empty-copy")
     ) {
         Text(
-            text = if (hasActiveFilter) "No matching transactions" else "No verified transactions yet",
+            text = if (hasActiveFilter) "No matching transactions" else "No transactions yet",
             color = colors.inkPrimary,
             style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
             textAlign = TextAlign.Center
@@ -1336,7 +1359,7 @@ private fun TimelineEmptyState(hasActiveFilter: Boolean) {
             text = if (hasActiveFilter) {
                 "Try clearing your search or account filter."
             } else {
-                "Synced bank and payment alerts will appear chronologically here."
+                "Payment alerts appear here automatically once capture is enabled, or tap + to add one."
             },
             color = colors.inkMuted,
             style = MaterialTheme.typography.bodySmall,

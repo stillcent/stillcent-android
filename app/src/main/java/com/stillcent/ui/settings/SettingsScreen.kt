@@ -31,6 +31,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -38,6 +39,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -68,6 +70,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -79,25 +82,27 @@ import com.stillcent.data.repository.ProcessingConfigurationRepository
 import com.stillcent.hardware.DeviceCapabilities
 import com.stillcent.hardware.SlmTier
 import com.stillcent.inference.DownloadOwner
-import com.stillcent.inference.SlmRuntimePhase
 import com.stillcent.pipeline.DailySyncSchedule
 import com.stillcent.pipeline.SmsProcessingMode
+import com.stillcent.ui.common.CurrencyFormatter
 import com.stillcent.ui.model.ModelDownloadProgressPanel
-import java.time.LocalTime
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 import com.stillcent.ui.theme.AppTypography
 import com.stillcent.ui.theme.AppearanceMode
 import com.stillcent.ui.theme.DirectionBRadii
 import com.stillcent.ui.theme.StillCentTheme
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 @Composable
-fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
+fun SettingsScreen(
+    onOpenDiagnostics: () -> Unit = {},
+    viewModel: SettingsViewModel = hiltViewModel()
+) {
     val state by viewModel.state.collectAsState()
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val colors = StillCentTheme.colors
-    var advancedExpanded by rememberSaveable { mutableStateOf(false) }
     var showEraseConfirmation by rememberSaveable { mutableStateOf(false) }
     var showMonitoredAppsSheet by rememberSaveable { mutableStateOf(false) }
     var showAccountsSheet by rememberSaveable { mutableStateOf(false) }
@@ -129,9 +134,7 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
     SettingsScreenContent(
         state = state,
         versionName = versionName,
-        modelFilePath = viewModel.getModelFilePath(),
-        advancedExpanded = advancedExpanded,
-        onAdvancedExpandedChange = { advancedExpanded = it },
+        onOpenDiagnostics = onOpenDiagnostics,
         onPrimaryCurrencySelected = viewModel::selectPrimaryCurrency,
         onConfirmPrimaryCurrency = viewModel::confirmPrimaryCurrency,
         onAppearanceModeSelected = viewModel::setAppearanceMode,
@@ -170,14 +173,12 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
         onDownloadSelectedModel = viewModel::downloadSelectedModel,
         onCancelDownload = viewModel::cancelDownload,
         onLoadSelectedModel = viewModel::loadSelectedModel,
-        onUnloadModel = viewModel::unloadModel,
         onStartRecommendedUpgrade = viewModel::startRecommendedModelUpgrade,
         onCancelRecommendedUpgrade = viewModel::cancelRecommendedModelUpgrade,
         onRequestErase = { showEraseConfirmation = true },
-        onGbnfGrammarChange = viewModel::setGbnfGrammarEnabled,
-        onStrictSpanCoordinatesChange = viewModel::setStrictSpanCoordinates,
         onAppNotificationsCaptureChange = viewModel::setAppNotificationsEnabled,
         onBankSmsEnabledChange = viewModel::setBankSmsEnabled,
+        onImportPastSms = viewModel::startPastSmsImport,
         onOpenNotificationListenerSettings = {
             context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
         },
@@ -186,7 +187,6 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
             showMonitoredAppsSheet = true
         },
         onRequestListenerRebind = viewModel::requestNotificationListenerRebind,
-        onResetSensitiveRedactionCount = viewModel::resetSensitiveRedactionDiagnostics,
         onOpenAccountsManagement = { showAccountsSheet = true }
     )
 
@@ -216,15 +216,15 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
             textContentColor = colors.inkMuted,
             title = {
                 Text(
-                    text = "Erase all local financial data?",
+                    text = "Erase all local data?",
                     style = AppTypography.titleSmallBold
                 )
             },
             text = {
                 Text(
-                    text = "This permanently deletes transactions, accounts, retained source alert " +
-                        "evidence, and setup/import progress from StillCent. Your " +
-                        "downloaded on-device AI model stays on this device.",
+                    text = "This permanently deletes your transactions, accounts, saved alerts, " +
+                        "and setup progress from StillCent. Your downloaded on-device AI " +
+                        "model stays on this phone.",
                     style = MaterialTheme.typography.bodySmall
                 )
             },
@@ -262,9 +262,7 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
 internal fun SettingsScreenContent(
     state: SettingsUiState,
     versionName: String = "0.1.0",
-    modelFilePath: String = "",
-    advancedExpanded: Boolean = false,
-    onAdvancedExpandedChange: (Boolean) -> Unit = {},
+    onOpenDiagnostics: () -> Unit = {},
     onPrimaryCurrencySelected: (String) -> Unit = {},
     onConfirmPrimaryCurrency: () -> Unit = {},
     onAppearanceModeSelected: (AppearanceMode) -> Unit = {},
@@ -276,18 +274,15 @@ internal fun SettingsScreenContent(
     onDownloadSelectedModel: () -> Unit = {},
     onCancelDownload: () -> Unit = {},
     onLoadSelectedModel: () -> Unit = {},
-    onUnloadModel: () -> Unit = {},
     onStartRecommendedUpgrade: () -> Unit = {},
     onCancelRecommendedUpgrade: () -> Unit = {},
     onRequestErase: () -> Unit = {},
-    onGbnfGrammarChange: (Boolean) -> Unit = {},
-    onStrictSpanCoordinatesChange: (Boolean) -> Unit = {},
     onAppNotificationsCaptureChange: (Boolean) -> Unit = {},
     onBankSmsEnabledChange: (Boolean) -> Unit = {},
+    onImportPastSms: () -> Unit = {},
     onOpenNotificationListenerSettings: () -> Unit = {},
     onOpenMonitoredApps: () -> Unit = {},
     onRequestListenerRebind: () -> Unit = {},
-    onResetSensitiveRedactionCount: () -> Unit = {},
     onOpenAccountsManagement: () -> Unit = {}
 ) {
     val colors = StillCentTheme.colors
@@ -300,7 +295,6 @@ internal fun SettingsScreenContent(
             .testTag("settings-screen"),
         verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
-        // Plain Settings Title (no buzzwords)
         Text(
             text = "Settings",
             color = colors.inkPrimary,
@@ -308,31 +302,15 @@ internal fun SettingsScreenContent(
             modifier = Modifier.testTag("settings-title")
         )
 
-        // 1. CURRENCY & APPEARANCE
-        CurrencyAndAppearanceGroup(
+        // 1. GENERAL
+        GeneralSettingsGroup(
             state = state,
             onPrimaryCurrencySelected = onPrimaryCurrencySelected,
             onConfirmPrimaryCurrency = onConfirmPrimaryCurrency,
             onAppearanceModeSelected = onAppearanceModeSelected
         )
 
-        // 2. ALERT CAPTURE CHANNELS & PERMISSIONS
-        SmsAndPermissionsGroup(
-            state = state,
-            onSmsProcessingModeSelected = onSmsProcessingModeSelected,
-            onDailySyncScheduleSelected = onDailySyncScheduleSelected,
-            onRequestSmsPermissions = onRequestSmsPermissions,
-            onRequestNotificationPermission = onRequestNotificationPermission,
-            onOpenAppSettings = onOpenAppSettings,
-            onAppNotificationsCaptureChange = onAppNotificationsCaptureChange,
-            onBankSmsEnabledChange = onBankSmsEnabledChange,
-            onOpenNotificationListenerSettings = onOpenNotificationListenerSettings,
-            onOpenMonitoredApps = onOpenMonitoredApps,
-            onRequestListenerRebind = onRequestListenerRebind,
-            onResetSensitiveRedactionCount = onResetSensitiveRedactionCount
-        )
-
-        // ACCOUNTS MANAGEMENT
+        // 2. ACCOUNTS
         DirectionBSettingsSection(title = "ACCOUNTS") {
             Row(
                 modifier = Modifier
@@ -353,21 +331,38 @@ internal fun SettingsScreenContent(
                         )
                     )
                     Text(
-                        text = "Rename accounts or merge duplicate sources",
+                        text = "Rename accounts or merge duplicates",
                         color = colors.inkMuted,
                         style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
                         modifier = Modifier.padding(top = 2.dp)
                     )
                 }
+                Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "Manage →",
-                    color = colors.vermilion,
-                    style = AppTypography.eyebrowBold
+                    text = "›",
+                    color = colors.inkMuted,
+                    style = AppTypography.titleSmallBold.copy(fontSize = 18.sp)
                 )
             }
         }
 
-        // 3. ON-DEVICE AI
+        // 3. ALERT CAPTURE & SYNC
+        AlertCaptureAndSyncGroup(
+            state = state,
+            onSmsProcessingModeSelected = onSmsProcessingModeSelected,
+            onDailySyncScheduleSelected = onDailySyncScheduleSelected,
+            onRequestSmsPermissions = onRequestSmsPermissions,
+            onRequestNotificationPermission = onRequestNotificationPermission,
+            onOpenAppSettings = onOpenAppSettings,
+            onAppNotificationsCaptureChange = onAppNotificationsCaptureChange,
+            onBankSmsEnabledChange = onBankSmsEnabledChange,
+            onImportPastSms = onImportPastSms,
+            onOpenNotificationListenerSettings = onOpenNotificationListenerSettings,
+            onOpenMonitoredApps = onOpenMonitoredApps,
+            onRequestListenerRebind = onRequestListenerRebind
+        )
+
+        // 4. ON-DEVICE AI
         OnDeviceAiGroup(
             state = state,
             onDownloadSelectedModel = onDownloadSelectedModel,
@@ -377,55 +372,68 @@ internal fun SettingsScreenContent(
             onCancelRecommendedUpgrade = onCancelRecommendedUpgrade
         )
 
-        // 4. DATA & PRIVACY
-        DataAndPrivacyGroup(
+        // 5. PRIVACY & DATA
+        PrivacyAndDataGroup(
             state = state,
             onErase = onRequestErase
         )
 
-        // 5. ADVANCED DIAGNOSTICS (Collapsed by default)
-        AdvancedDiagnostics(
-            expanded = advancedExpanded,
-            onExpandedChange = onAdvancedExpandedChange
-        ) {
-            HorizontalDivider(thickness = DirectionBRadii.hairline, color = colors.rule)
-            SlmProcessingCard(
-                gbnfGrammarEnabled = state.gbnfGrammarEnabled,
-                gbnfGrammarError = state.gbnfGrammarError,
-                onGbnfGrammarChange = onGbnfGrammarChange,
-                strictSpanCoordinates = state.strictSpanCoordinates,
-                strictSpanCoordinatesError = state.strictSpanCoordinatesError,
-                onStrictSpanCoordinatesChange = onStrictSpanCoordinatesChange
-            )
-            HorizontalDivider(thickness = DirectionBRadii.hairline, color = colors.rule)
-            HardwareDiagnosticsSection(
-                deviceInfo = state.deviceInfo,
-                hardwareError = state.hardwareError
-            )
-            HorizontalDivider(thickness = DirectionBRadii.hairline, color = colors.rule)
-            LlamaEngineDiagnosticsSection(
-                state = state,
-                modelFilePath = modelFilePath,
-                onDownloadSelectedModel = onDownloadSelectedModel,
-                onCancelDownload = onCancelDownload,
-                onLoadSelectedModel = onLoadSelectedModel,
-                onUnloadModel = onUnloadModel
-            )
+        // 6. ADVANCED
+        DirectionBSettingsSection(title = "ADVANCED") {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(role = Role.Button, onClick = onOpenDiagnostics)
+                    .padding(14.dp)
+                    .testTag("settings-diagnostics-toggle"),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Diagnostics & Processing",
+                        color = colors.inkPrimary,
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                    )
+                    Text(
+                        text = "Permissions, device hardware, and on-device engine",
+                        color = colors.inkMuted,
+                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
+                        modifier = Modifier.padding(top = 2.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "›",
+                    color = colors.inkMuted,
+                    style = AppTypography.titleSmallBold.copy(fontSize = 18.sp)
+                )
+            }
         }
 
-        // 6. ABOUT
-        AboutGroup(versionName = versionName)
-
-        Spacer(modifier = Modifier.height(12.dp))
+        // 7. QUIET FOOTER
+        Text(
+            text = "StillCent · v$versionName",
+            color = colors.inkMuted,
+            style = AppTypography.timestamp,
+            textAlign = TextAlign.Center,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 4.dp, bottom = 12.dp)
+                .testTag("settings-version-footer")
+        )
     }
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
-// Group 1: Currency & Appearance
+// Group 1: General (Primary Currency & Appearance)
 // ═══════════════════════════════════════════════════════════════════════════════
 
 @Composable
-private fun CurrencyAndAppearanceGroup(
+private fun GeneralSettingsGroup(
     state: SettingsUiState,
     onPrimaryCurrencySelected: (String) -> Unit,
     onConfirmPrimaryCurrency: () -> Unit,
@@ -435,8 +443,8 @@ private fun CurrencyAndAppearanceGroup(
     var currencyMenuExpanded by remember { mutableStateOf(false) }
     val currencyChanged = state.primaryCurrency != state.confirmedPrimaryCurrency
 
-    DirectionBSettingsSection(title = "CURRENCY & APPEARANCE") {
-        // Primary Currency (Explicit two-step confirm)
+    DirectionBSettingsSection(title = "GENERAL") {
+        // Primary Currency (Inline confirmation only when changed)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -458,7 +466,7 @@ private fun CurrencyAndAppearanceGroup(
                         )
                     )
                     Text(
-                        text = "Used only when an alert has no explicit currency. Existing records keep their original snapshot.",
+                        text = "Used when an alert doesn't specify a currency. Existing transactions keep their original currency.",
                         color = colors.inkMuted,
                         style = MaterialTheme.typography.bodySmall.copy(
                             fontSize = 11.sp,
@@ -482,7 +490,7 @@ private fun CurrencyAndAppearanceGroup(
                             .testTag("settings-currency-picker")
                     ) {
                         Text(
-                            text = "${state.primaryCurrency} ▾",
+                            text = "${CurrencyFormatter.symbolFor(state.primaryCurrency)} ${state.primaryCurrency} ▾",
                             color = colors.inkPrimary,
                             style = AppTypography.monoBodyBold.copy(fontSize = 12.sp)
                         )
@@ -496,7 +504,7 @@ private fun CurrencyAndAppearanceGroup(
                             DropdownMenuItem(
                                 text = {
                                     Text(
-                                        text = currency,
+                                        text = CurrencyFormatter.displayLabelFor(currency),
                                         color = if (currency == state.primaryCurrency) {
                                             colors.vermilion
                                         } else {
@@ -515,41 +523,34 @@ private fun CurrencyAndAppearanceGroup(
                 }
             }
 
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .alpha(if (currencyChanged) 1f else 0.65f)
-                    .clip(RoundedCornerShape(DirectionBRadii.row))
-                    .clickable(
-                        enabled = currencyChanged,
-                        role = Role.Button,
-                        onClick = onConfirmPrimaryCurrency
-                    )
-                    .testTag("settings-confirm-currency-button"),
-                color = if (currencyChanged) colors.inkPrimary else colors.surfaceRecessed,
-                shape = RoundedCornerShape(DirectionBRadii.row),
-                border = BorderStroke(
-                    DirectionBRadii.hairline,
-                    if (currencyChanged) colors.inkPrimary else colors.rule
-                ),
-                tonalElevation = 0.dp,
-                shadowElevation = 0.dp
-            ) {
-                Box(
+            if (currencyChanged) {
+                Surface(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 9.dp),
-                    contentAlignment = Alignment.Center
+                        .clip(RoundedCornerShape(DirectionBRadii.row))
+                        .clickable(
+                            role = Role.Button,
+                            onClick = onConfirmPrimaryCurrency
+                        )
+                        .testTag("settings-confirm-currency-button"),
+                    color = colors.inkPrimary,
+                    shape = RoundedCornerShape(DirectionBRadii.row),
+                    border = BorderStroke(DirectionBRadii.hairline, colors.inkPrimary),
+                    tonalElevation = 0.dp,
+                    shadowElevation = 0.dp
                 ) {
-                    Text(
-                        text = if (currencyChanged) {
-                            "Confirm ${state.primaryCurrency}"
-                        } else {
-                            "Confirmed ${state.confirmedPrimaryCurrency ?: state.primaryCurrency}"
-                        },
-                        color = if (currencyChanged) colors.canvas else colors.inkMuted,
-                        style = AppTypography.monoBodyBold.copy(fontSize = 12.sp)
-                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 9.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "Confirm ${state.primaryCurrency}",
+                            color = colors.canvas,
+                            style = AppTypography.monoBodyBold.copy(fontSize = 12.sp)
+                        )
+                    }
                 }
             }
 
@@ -652,12 +653,12 @@ internal fun AppearanceSegmentedControl(
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
-// Group 2: SMS & Permissions
+// Group 3: Alert Capture & Sync
 // ═══════════════════════════════════════════════════════════════════════════════
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SmsAndPermissionsGroup(
+private fun AlertCaptureAndSyncGroup(
     state: SettingsUiState,
     onSmsProcessingModeSelected: (SmsProcessingMode) -> Unit,
     onDailySyncScheduleSelected: (Int, Int) -> Unit,
@@ -666,10 +667,10 @@ private fun SmsAndPermissionsGroup(
     onOpenAppSettings: () -> Unit,
     onAppNotificationsCaptureChange: (Boolean) -> Unit = {},
     onBankSmsEnabledChange: (Boolean) -> Unit = {},
+    onImportPastSms: () -> Unit = {},
     onOpenNotificationListenerSettings: () -> Unit = {},
     onOpenMonitoredApps: () -> Unit = {},
-    onRequestListenerRebind: () -> Unit = {},
-    onResetSensitiveRedactionCount: () -> Unit = {}
+    onRequestListenerRebind: () -> Unit = {}
 ) {
     val colors = StillCentTheme.colors
     val context = LocalContext.current
@@ -693,11 +694,13 @@ private fun SmsAndPermissionsGroup(
         formatDailySyncScheduleTime(state.dailySyncSchedule, is24Hour)
     }
     val dailyModeSelected = state.smsProcessingMode == SmsProcessingMode.DAILY_PROMPT
+    val needsSmsAttention = state.bankSmsEnabled && !state.smsPermissionGranted
     val needsNotificationAttention =
         !state.notificationPermissionGranted ||
             (dailyModeSelected && !state.dailyPromptNotificationsHealthy)
+    val showPermissionsAttentionBlock = needsSmsAttention || needsNotificationAttention
 
-    DirectionBSettingsSection(title = "ALERT CAPTURE & PERMISSIONS") {
+    DirectionBSettingsSection(title = "ALERT CAPTURE & SYNC") {
         // Multi-channel toggles: App Notifications & Optional Bank SMS
         Column(
             modifier = Modifier
@@ -740,6 +743,7 @@ private fun SmsAndPermissionsGroup(
                 Switch(
                     checked = state.captureAppNotificationsEnabled,
                     onCheckedChange = onAppNotificationsCaptureChange,
+                    colors = directionBSwitchColors(),
                     modifier = Modifier.testTag("settings-app-notifications-switch")
                 )
             }
@@ -774,29 +778,6 @@ private fun SmsAndPermissionsGroup(
                             .testTag("settings-monitored-apps-button")
                     )
                 }
-                if (state.sensitiveRedactionCount > 0) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "${state.sensitiveRedactionCount} sensitive alert" +
-                                (if (state.sensitiveRedactionCount == 1) "" else "s") +
-                                " hidden by Android privacy lock",
-                            color = colors.inkMuted,
-                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
-                            modifier = Modifier.weight(1f)
-                        )
-                        TextButton(onClick = onResetSensitiveRedactionCount) {
-                            Text(
-                                text = "Clear",
-                                color = colors.inkMuted,
-                                style = AppTypography.eyebrow
-                            )
-                        }
-                    }
-                }
             }
 
             HorizontalDivider(thickness = DirectionBRadii.hairline, color = colors.rule)
@@ -817,9 +798,9 @@ private fun SmsAndPermissionsGroup(
                     )
                     Text(
                         text = if (state.bankSmsEnabled) {
-                            "Reading bank & card SMS alerts locally"
+                            "Reads bank & card SMS alerts on this phone"
                         } else {
-                            "Off — zero SMS permissions requested"
+                            "Off — SMS permission not requested"
                         },
                         color = colors.inkMuted,
                         style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp)
@@ -828,13 +809,33 @@ private fun SmsAndPermissionsGroup(
                 Switch(
                     checked = state.bankSmsEnabled,
                     onCheckedChange = onBankSmsEnabledChange,
+                    colors = directionBSwitchColors(),
                     modifier = Modifier.testTag("settings-bank-sms-switch")
                 )
+            }
+            if (state.bankSmsEnabled && state.readSmsPermissionGranted) {
+                OutlinedButton(
+                    onClick = onImportPastSms,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("settings-import-past-sms-button"),
+                    shape = RoundedCornerShape(DirectionBRadii.row),
+                    border = BorderStroke(DirectionBRadii.hairline, colors.ruleStrong),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        contentColor = colors.inkPrimary
+                    )
+                ) {
+                    Text(
+                        text = "Import Past Bank SMS",
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                }
             }
         }
 
         HorizontalDivider(thickness = DirectionBRadii.hairline, color = colors.rule)
 
+        // Sync Timing
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -847,7 +848,7 @@ private fun SmsAndPermissionsGroup(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Alert processing",
+                    text = "Sync Timing",
                     color = colors.inkPrimary,
                     style = MaterialTheme.typography.bodyMedium.copy(
                         fontSize = 13.sp,
@@ -868,9 +869,9 @@ private fun SmsAndPermissionsGroup(
                     SmsProcessingMode.MANUAL ->
                         "Incoming alerts wait quietly until you tap Sync on Home."
                     SmsProcessingMode.DAILY_PROMPT ->
-                        "Incoming alerts wait for one daily notification when eligible messages are ready. Tap Sync Now to process locally in the background."
+                        "Incoming alerts wait for one daily reminder when new alerts are ready."
                     SmsProcessingMode.INSTANT ->
-                        "Incoming alerts are analyzed automatically as they arrive. Complete valid alerts become transactions; exceptions go to Review."
+                        "Incoming alerts are read automatically as they arrive. Clear alerts are saved; anything uncertain waits for your check."
                 },
                 color = colors.inkMuted,
                 style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp, lineHeight = 16.sp)
@@ -886,7 +887,7 @@ private fun SmsAndPermissionsGroup(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Daily prompt time",
+                            text = "Daily reminder time",
                             color = colors.inkPrimary,
                             style = MaterialTheme.typography.bodyMedium.copy(
                                 fontSize = 13.sp,
@@ -894,7 +895,7 @@ private fun SmsAndPermissionsGroup(
                             )
                         )
                         Text(
-                            text = "Quiet when no eligible messages are waiting.",
+                            text = "Quiet when no new alerts are waiting.",
                             color = colors.inkMuted,
                             style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
                             modifier = Modifier.padding(top = 2.dp)
@@ -947,69 +948,68 @@ private fun SmsAndPermissionsGroup(
             }
         }
 
-        HorizontalDivider(thickness = DirectionBRadii.hairline, color = colors.rule)
+        // Streamlined Permissions: only shown on top-level Settings when attention is needed
+        if (showPermissionsAttentionBlock) {
+            HorizontalDivider(thickness = DirectionBRadii.hairline, color = colors.rule)
 
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            if (state.bankSmsEnabled) {
-                PermissionStatusRow("Read messages", state.readSmsPermissionGranted)
-                PermissionStatusRow("Receive new alerts", state.receiveSmsPermissionGranted)
-            }
-            PermissionStatusRow(
-                "Background progress notifications",
-                state.notificationPermissionGranted
-            )
-            if (dailyModeSelected) {
-                PermissionStatusRow(
-                    "Daily sync notifications",
-                    state.dailyPromptNotificationsHealthy
-                )
-            }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (state.bankSmsEnabled && !state.readSmsPermissionGranted) {
+                    PermissionStatusRow("Read messages", false)
+                }
+                if (state.bankSmsEnabled && !state.receiveSmsPermissionGranted) {
+                    PermissionStatusRow("Receive new alerts", false)
+                }
+                if (!state.notificationPermissionGranted) {
+                    PermissionStatusRow("Background progress notifications", false)
+                }
+                if (dailyModeSelected && !state.dailyPromptNotificationsHealthy) {
+                    PermissionStatusRow("Daily sync notifications", false)
+                }
 
-            if (state.bankSmsEnabled && !state.smsPermissionGranted) {
-                Text(
-                    text = "SMS access is incomplete. Historical scans need Read messages; automatic capture needs Receive new alerts.",
-                    color = colors.vermilion,
-                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
-                    modifier = Modifier.padding(top = 4.dp)
-                )
-                DirectionBSecondaryButton(
-                    label = "Restore SMS access",
-                    onClick = onRequestSmsPermissions,
-                    modifier = Modifier.testTag("settings-restore-sms-button")
-                )
-            }
+                if (needsSmsAttention) {
+                    Text(
+                        text = "SMS access is incomplete. Historical scans need Read messages; automatic capture needs Receive new alerts.",
+                        color = colors.vermilion,
+                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
+                        modifier = Modifier.padding(top = 4.dp)
+                    )
+                    DirectionBSecondaryButton(
+                        label = "Restore SMS access",
+                        onClick = onRequestSmsPermissions,
+                        modifier = Modifier.testTag("settings-restore-sms-button")
+                    )
+                }
 
-            if (needsNotificationAttention) {
-                Text(
-                    text = when {
-                        state.notificationPermissionRequired &&
-                            !state.notificationRuntimePermissionGranted ->
-                            if (dailyModeSelected) {
-                                "Allow notifications so StillCent can post your scheduled daily sync prompt and background progress."
-                            } else {
-                                "Allow notifications so Android can show honest progress when a model download or scan continues in the background."
-                            }
-                        !state.appNotificationsEnabled ->
-                            "Notifications are turned off for StillCent in Android settings. Re-enable them to see background progress and daily prompts."
-                        dailyModeSelected && !state.dailyPromptChannelEnabled ->
-                            "The Daily Transaction Sync notification channel is turned off. Re-enable it in Android settings to receive daily prompts."
-                        !state.progressNotificationChannelEnabled ->
-                            "The SMS Transaction Sync notification channel is turned off. Re-enable it in Android settings to see background progress."
-                        else ->
-                            "Notifications need attention in Android settings."
-                    },
-                    color = colors.inkMuted,
-                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp, lineHeight = 16.sp),
-                    modifier = Modifier.padding(top = 4.dp)
-                )
-            }
+                if (needsNotificationAttention) {
+                    Text(
+                        text = when {
+                            state.notificationPermissionRequired &&
+                                !state.notificationRuntimePermissionGranted ->
+                                if (dailyModeSelected) {
+                                    "Allow notifications so StillCent can post your daily sync reminder and background progress."
+                                } else {
+                                    "Allow notifications so Android can show progress when a download or sync continues in the background."
+                                }
+                            !state.appNotificationsEnabled ->
+                                "Notifications are turned off for StillCent in Android settings. Re-enable them to see background progress and daily reminders."
+                            dailyModeSelected && !state.dailyPromptChannelEnabled ->
+                                "The Daily Transaction Sync notification channel is turned off. Re-enable it in Android settings to receive daily reminders."
+                            !state.progressNotificationChannelEnabled ->
+                                "The SMS Transaction Sync notification channel is turned off. Re-enable it in Android settings to see background progress."
+                            else ->
+                                "Notifications need attention in Android settings."
+                        },
+                        color = colors.inkMuted,
+                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp, lineHeight = 16.sp),
+                        modifier = Modifier.padding(top = 4.dp)
+                    )
+                }
 
-            if ((state.bankSmsEnabled && !state.smsPermissionGranted) || needsNotificationAttention) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1089,7 +1089,7 @@ private fun SmsAndPermissionsGroup(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Daily prompt time",
+                        text = "Daily reminder time",
                         style = AppTypography.titleSmallBold
                     )
                     TextButton(
@@ -1222,7 +1222,7 @@ internal fun formatDailySyncScheduleTime(
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
-// Group 3: On-Device AI
+// Group 4: On-Device AI (Compact Consumer Card)
 // ═══════════════════════════════════════════════════════════════════════════════
 
 @Composable
@@ -1250,7 +1250,7 @@ private fun OnDeviceAiGroup(
             val selected = state.selectedSlm
             if (selected == null) {
                 Text(
-                    text = "No compatible local model is available for this device.",
+                    text = "No compatible on-device model is available for this phone.",
                     color = colors.vermilion,
                     style = MaterialTheme.typography.bodySmall
                 )
@@ -1292,7 +1292,7 @@ private fun OnDeviceAiGroup(
             }
 
             Text(
-                text = "Transaction alerts are interpreted locally on this device. Model downloads start only after you confirm.",
+                text = "Alerts are read privately on this phone. Model downloads only start when you confirm.",
                 color = colors.inkMuted,
                 style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp, lineHeight = 16.sp)
             )
@@ -1307,7 +1307,7 @@ private fun OnDeviceAiGroup(
                 )
             } else if (!state.initialSetupModelPrepared) {
                 Text(
-                    text = "Prepare the first on-device model from Home. The Home setup card keeps size confirmation, background progress, and restart recovery together.",
+                    text = "Prepare the on-device model from Home to start reading payment alerts automatically.",
                     color = colors.inkMuted,
                     style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp, lineHeight = 16.sp)
                 )
@@ -1388,8 +1388,8 @@ private fun RecommendedModelUpgradeSection(
         style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold)
     )
     Text(
-        text = "A higher-quality local model is available (~${"%.1f".format(target.sizeGb)} GB). " +
-            "The current model remains active until the download is validated and safely activated.",
+        text = "A higher-quality on-device model is available (~${"%.1f".format(target.sizeGb)} GB). " +
+            "Your current model stays active until the update finishes.",
         color = colors.inkMuted,
         style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp, lineHeight = 16.sp)
     )
@@ -1398,7 +1398,7 @@ private fun RecommendedModelUpgradeSection(
         upgrade.isDownloading && !upgrade.isCancelling -> {
             ModelDownloadProgressPanel(
                 downloadState = upgrade.downloadState,
-                preparingLabel = "Preparing model upgrade download..."
+                preparingLabel = "Preparing model update download..."
             )
         }
         upgrade.isRunning -> {
@@ -1414,9 +1414,9 @@ private fun RecommendedModelUpgradeSection(
                 Column {
                     Text(
                         text = when {
-                            upgrade.isCancelling -> "Cancelling model upgrade..."
+                            upgrade.isCancelling -> "Cancelling model update..."
                             upgrade.isApplying -> "Activating model..."
-                            else -> "Preparing model upgrade..."
+                            else -> "Preparing model update..."
                         },
                         color = colors.inkPrimary,
                         style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium)
@@ -1448,8 +1448,8 @@ private fun RecommendedModelUpgradeSection(
             }
             DirectionBPrimaryButton(
                 label = when {
-                    wasCancelled -> "Resume upgrade"
-                    upgrade.error != null -> "Retry upgrade"
+                    wasCancelled -> "Resume update"
+                    upgrade.error != null -> "Retry update"
                     else -> "Download and use update"
                 },
                 enabled = upgrade.startBlockedMessage == null &&
@@ -1463,40 +1463,35 @@ private fun RecommendedModelUpgradeSection(
 
     if (upgrade.canCancel) {
         DirectionBSecondaryButton(
-            label = "Cancel upgrade",
+            label = "Cancel update",
             onClick = onCancelUpgrade
         )
     }
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
-// Group 4: Data & Privacy
+// Group 5: Privacy & Data
 // ═══════════════════════════════════════════════════════════════════════════════
 
 @Composable
-private fun DataAndPrivacyGroup(
+private fun PrivacyAndDataGroup(
     state: SettingsUiState,
     onErase: () -> Unit
 ) {
     val colors = StillCentTheme.colors
     val eraseBg = colors.vermilionSoft.compositeOver(colors.surface)
 
-    DirectionBSettingsSection(title = "DATA & PRIVACY") {
+    DirectionBSettingsSection(title = "PRIVACY & DATA") {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Text(
-                text = "Saved transactions keep the original alert sender and full message body locally as evidence inside the encrypted database.",
+                text = "Your transactions and original alerts are encrypted and stored only on this phone. Non-transaction messages are discarded after processing. No cloud sync or tracking.",
                 color = colors.inkPrimary,
                 style = MaterialTheme.typography.bodySmall.copy(lineHeight = 18.sp)
-            )
-            Text(
-                text = "Messages rejected as non-transactions are not retained — raw bodies and senders are erased into body-free tombstones. No cloud sync.",
-                color = colors.inkMuted,
-                style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp, lineHeight = 16.sp)
             )
         }
 
@@ -1535,7 +1530,7 @@ private fun DataAndPrivacyGroup(
                         text = if (state.resetRunning) {
                             "Erasing..."
                         } else {
-                            "Erase all local financial data"
+                            "Erase All Local Data"
                         },
                         color = colors.vermilion,
                         style = MaterialTheme.typography.labelLarge.copy(
@@ -1547,7 +1542,7 @@ private fun DataAndPrivacyGroup(
             }
             if (!state.canResetOnboarding && !state.resetRunning) {
                 Text(
-                    text = "Erase is available after current model or import work finishes.",
+                    text = "Erase is available once active sync or model work finishes.",
                     color = colors.inkMuted,
                     style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp)
                 )
@@ -1557,339 +1552,11 @@ private fun DataAndPrivacyGroup(
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
-// Group 5: Advanced Diagnostics (Collapsed Accordion by Default)
+// Shared Rams Counterbalance Settings Primitives
 // ═══════════════════════════════════════════════════════════════════════════════
 
 @Composable
-internal fun AdvancedDiagnostics(
-    expanded: Boolean,
-    onExpandedChange: (Boolean) -> Unit,
-    expandedContent: @Composable () -> Unit
-) {
-    val colors = StillCentTheme.colors
-    DirectionBSettingsSection(title = "ADVANCED DIAGNOSTICS") {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable(role = Role.Button) { onExpandedChange(!expanded) }
-                .padding(14.dp)
-                .testTag("settings-diagnostics-toggle"),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = if (expanded) "Hide technical details" else "Show technical details",
-                    color = colors.inkPrimary,
-                    style = MaterialTheme.typography.bodyMedium.copy(
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium
-                    )
-                )
-                Text(
-                    text = "Grammar, validation, hardware & llama engine controls",
-                    color = colors.inkMuted,
-                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
-                    modifier = Modifier.padding(top = 2.dp)
-                )
-            }
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(
-                text = if (expanded) "−" else "+",
-                color = colors.vermilion,
-                style = AppTypography.titleSmallBold.copy(fontSize = 20.sp)
-            )
-        }
-        if (expanded) {
-            expandedContent()
-        }
-    }
-}
-
-@Composable
-internal fun SlmProcessingCard(
-    gbnfGrammarEnabled: Boolean,
-    gbnfGrammarError: String?,
-    onGbnfGrammarChange: (Boolean) -> Unit,
-    strictSpanCoordinates: Boolean,
-    strictSpanCoordinatesError: String?,
-    onStrictSpanCoordinatesChange: (Boolean) -> Unit
-) {
-    val colors = StillCentTheme.colors
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(14.dp)
-            .testTag("settings-slm-processing"),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        Text(
-            text = "SLM PROCESSING",
-            color = colors.inkMuted,
-            style = AppTypography.eyebrow.copy(fontSize = 10.sp)
-        )
-        SettingSwitchRow(
-            title = "Use GBNF grammar",
-            description = "Constrains output to valid transaction JSON. Changes apply to the next alert.",
-            checked = gbnfGrammarEnabled,
-            enabled = true,
-            onCheckedChange = onGbnfGrammarChange
-        )
-        gbnfGrammarError?.let { message ->
-            Text(
-                text = message,
-                color = colors.vermilion,
-                style = MaterialTheme.typography.bodySmall
-            )
-        }
-        SettingSwitchRow(
-            title = "Strict span coordinate check",
-            description = "Require exact model offset indices in the alert. When off, extracted evidence text is verified verbatim.",
-            checked = strictSpanCoordinates,
-            enabled = true,
-            onCheckedChange = onStrictSpanCoordinatesChange
-        )
-        strictSpanCoordinatesError?.let { message ->
-            Text(
-                text = message,
-                color = colors.vermilion,
-                style = MaterialTheme.typography.bodySmall
-            )
-        }
-    }
-}
-
-@Composable
-private fun HardwareDiagnosticsSection(
-    deviceInfo: DeviceCapabilities.DeviceInfo?,
-    hardwareError: String?
-) {
-    val colors = StillCentTheme.colors
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(14.dp)
-            .testTag("settings-hardware-diagnostics"),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        Text(
-            text = "DEVICE HARDWARE",
-            color = colors.inkMuted,
-            style = AppTypography.eyebrow.copy(fontSize = 10.sp)
-        )
-        if (hardwareError != null) {
-            Text(hardwareError, color = colors.vermilion, style = MaterialTheme.typography.bodySmall)
-            return
-        }
-        val device = deviceInfo ?: run {
-            Text("Reading hardware...", color = colors.inkMuted, style = AppTypography.monoBody)
-            return
-        }
-
-        InfoRow(
-            label = "RAM",
-            value = "${"%.1f".format(device.ramGb)} GB",
-            badge = ramBadge(device.ramTier)
-        )
-        device.gpu?.let { gpu ->
-            InfoRow(label = "GPU", value = gpu.gpuType)
-            if (gpu.renderer.isNotEmpty() && gpu.gpuType != gpu.renderer) {
-                LabelValue("Renderer", gpu.renderer)
-            }
-            LabelValue("OpenGL", gpu.version)
-        }
-        device.cpu?.let { cpu ->
-            val features = buildString {
-                append("${cpu.cores} cores · i8mm ")
-                append(if (cpu.hasI8mm) "✓" else "✗")
-                append(" dotprod ")
-                append(if (cpu.hasDotProd) "✓" else "✗")
-                append(" fp16 ")
-                append(if (cpu.hasFp16) "✓" else "✗")
-            }
-            InfoRow(label = "CPU", value = features)
-            cpu.socModel?.let { LabelValue("SoC", it) }
-        } ?: InfoRow(label = "CPU", value = "Could not detect")
-
-        InfoRow(
-            label = "Storage",
-            value = "${"%.1f".format(device.storage.availableGb)} GB free / ${"%.1f".format(device.storage.totalGb)} GB"
-        )
-        LabelValue(
-            label = "Fits model",
-            value = if (device.storage.canFit(DeviceCapabilities.MODEL_SIZE_BYTES)) "YES" else "NO"
-        )
-    }
-}
-
-@Composable
-private fun LlamaEngineDiagnosticsSection(
-    state: SettingsUiState,
-    modelFilePath: String,
-    onDownloadSelectedModel: () -> Unit,
-    onCancelDownload: () -> Unit,
-    onLoadSelectedModel: () -> Unit,
-    onUnloadModel: () -> Unit
-) {
-    val colors = StillCentTheme.colors
-    val ds = state.downloadState
-    val activeDownloadTier = ds.artifactFileName?.let { fileName ->
-        SlmTier.ALL_TIERS.find { it.modelFile == fileName }
-    }
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(14.dp)
-            .testTag("settings-llama-engine"),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        Text(
-            text = "LLAMA ENGINE",
-            color = colors.inkMuted,
-            style = AppTypography.eyebrow.copy(fontSize = 10.sp)
-        )
-        InfoRow(
-            label = "Status",
-            value = when {
-                state.runtimePhase != SlmRuntimePhase.UNLOADED &&
-                    state.runtimePhase != SlmRuntimePhase.READY ->
-                    state.runtimePhase.name
-                state.loadingModel -> "LOADING..."
-                state.runtimePhase == SlmRuntimePhase.READY -> "READY"
-                else -> "NOT LOADED"
-            },
-            valueColor = when (state.runtimePhase) {
-                SlmRuntimePhase.ERROR -> colors.vermilion
-                SlmRuntimePhase.READY -> colors.green
-                else -> colors.inkMuted
-            }
-        )
-        if (state.runtimeQueueDepth > 0) {
-            LabelValue("Queue", "${state.runtimeQueueDepth} request(s) waiting")
-        }
-        state.runtimeActiveOwner?.let { owner ->
-            LabelValue("Active owner", owner)
-        }
-        state.pendingRuntimeAction?.let { pending ->
-            LabelValue("Pending", pending)
-        }
-        state.selectedSlm?.let { slm ->
-            InfoRow(label = "Artifact", value = slm.modelFile)
-            LabelValue("Size", "${"%.0f".format(slm.sizeMb.toFloat())} MB")
-            if (modelFilePath.isNotBlank()) {
-                val shortPath = if (modelFilePath.contains("/files/models/")) {
-                    ".../models/" + modelFilePath.substringAfter("/files/models/")
-                } else {
-                    modelFilePath
-                }
-                LabelValue("Path", shortPath)
-            }
-        }
-
-        state.runtimeError?.let { error ->
-            Text(text = "Runtime: $error", color = colors.vermilion, style = AppTypography.monoBody)
-        }
-        state.modelLoadError?.takeUnless { it == state.runtimeError }?.let { error ->
-            Text(text = error, color = colors.vermilion, style = AppTypography.monoBody)
-        }
-
-        if (ds.isDownloading) {
-            val downloadName = activeDownloadTier?.name ?: ds.artifactFileName ?: "model"
-            ModelDownloadProgressPanel(
-                downloadState = ds,
-                label = "Downloading $downloadName...",
-                preparingLabel = "Preparing $downloadName download..."
-            )
-            DirectionBSecondaryButton(
-                label = if (ds.owner == DownloadOwner.SETTINGS) "Cancel download" else "Managed from Home",
-                enabled = ds.owner == DownloadOwner.SETTINGS,
-                textColor = colors.vermilion,
-                onClick = onCancelDownload
-            )
-        } else {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                if (!state.modelLoaded && !ds.isComplete) {
-                    DirectionBSecondaryButton(
-                        label = state.selectedSlm?.let { "Download (${it.sizeMb}MB)" } ?: "Download",
-                        enabled = state.selectedSlm != null &&
-                            !state.runtimeBusy &&
-                            !state.flowBusy &&
-                            !state.loadingModel &&
-                            !state.resetRunning,
-                        onClick = onDownloadSelectedModel,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                DirectionBSecondaryButton(
-                    label = if (state.loadingModel) "Loading..." else "Load Model",
-                    enabled = state.canLoadModel && !state.modelPinnedByUser,
-                    onClick = onLoadSelectedModel,
-                    modifier = Modifier.weight(1f)
-                )
-                DirectionBSecondaryButton(
-                    label = "Unload",
-                    enabled = state.modelLoaded && state.canUnloadModel,
-                    textColor = colors.vermilion,
-                    onClick = onUnloadModel,
-                    modifier = Modifier.weight(1f)
-                )
-            }
-        }
-    }
-}
-
-// ═══════════════════════════════════════════════════════════════════════════════
-// Group 6: About
-// ═══════════════════════════════════════════════════════════════════════════════
-
-@Composable
-private fun AboutGroup(versionName: String) {
-    val colors = StillCentTheme.colors
-    DirectionBSettingsSection(title = "ABOUT") {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "StillCent",
-                    color = colors.inkPrimary,
-                    style = MaterialTheme.typography.bodyMedium.copy(
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                )
-                Text(
-                    text = "v$versionName",
-                    color = colors.inkMuted,
-                    style = AppTypography.timestamp
-                )
-            }
-            Text(
-                text = "On-device money tracking. No logging. No cloud. Every cent. Network access is used only to download the model you choose.",
-                color = colors.inkMuted,
-                style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp, lineHeight = 16.sp)
-            )
-        }
-    }
-}
-
-// ═══════════════════════════════════════════════════════════════════════════════
-// Rams Counterbalance Settings Primitives
-// ═══════════════════════════════════════════════════════════════════════════════
-
-@Composable
-private fun DirectionBSettingsSection(
+internal fun DirectionBSettingsSection(
     title: String,
     content: @Composable ColumnScope.() -> Unit
 ) {
@@ -1918,7 +1585,7 @@ private fun DirectionBSettingsSection(
 }
 
 @Composable
-private fun DirectionBPrimaryButton(
+internal fun DirectionBPrimaryButton(
     label: String,
     enabled: Boolean = true,
     onClick: () -> Unit,
@@ -1957,7 +1624,7 @@ private fun DirectionBPrimaryButton(
 }
 
 @Composable
-private fun DirectionBSecondaryButton(
+internal fun DirectionBSecondaryButton(
     label: String,
     enabled: Boolean = true,
     textColor: Color = StillCentTheme.colors.inkPrimary,
@@ -1998,7 +1665,7 @@ private fun DirectionBSecondaryButton(
 }
 
 @Composable
-private fun PermissionStatusRow(label: String, granted: Boolean) {
+internal fun PermissionStatusRow(label: String, granted: Boolean) {
     val colors = StillCentTheme.colors
     InfoRow(
         label = label,
@@ -2008,7 +1675,19 @@ private fun PermissionStatusRow(label: String, granted: Boolean) {
 }
 
 @Composable
-private fun SettingSwitchRow(
+internal fun directionBSwitchColors() = StillCentTheme.colors.let { colors ->
+    SwitchDefaults.colors(
+        checkedThumbColor = Color(0xFFFAF8F4),
+        checkedTrackColor = colors.vermilion,
+        checkedBorderColor = colors.vermilion,
+        uncheckedThumbColor = colors.surface,
+        uncheckedTrackColor = colors.surfaceRecessed,
+        uncheckedBorderColor = colors.ruleStrong
+    )
+}
+
+@Composable
+internal fun SettingSwitchRow(
     title: String,
     description: String,
     checked: Boolean,
@@ -2053,20 +1732,13 @@ private fun SettingSwitchRow(
             checked = checked,
             enabled = enabled,
             onCheckedChange = null,
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = Color(0xFFFAF8F4),
-                checkedTrackColor = colors.vermilion,
-                checkedBorderColor = colors.vermilion,
-                uncheckedThumbColor = colors.surface,
-                uncheckedTrackColor = colors.surfaceRecessed,
-                uncheckedBorderColor = colors.ruleStrong
-            )
+            colors = directionBSwitchColors()
         )
     }
 }
 
 @Composable
-private fun InfoRow(
+internal fun InfoRow(
     label: String,
     value: String,
     badge: Pair<String, Color>? = null,
@@ -2111,7 +1783,7 @@ private fun InfoRow(
 }
 
 @Composable
-private fun LabelValue(label: String, value: String) {
+internal fun LabelValue(label: String, value: String) {
     val colors = StillCentTheme.colors
     Row(
         modifier = Modifier
@@ -2138,7 +1810,7 @@ private fun LabelValue(label: String, value: String) {
 }
 
 @Composable
-private fun ramBadge(tier: DeviceCapabilities.RamTier): Pair<String, Color> {
+internal fun ramBadge(tier: DeviceCapabilities.RamTier): Pair<String, Color> {
     val colors = StillCentTheme.colors
     return when (tier) {
         DeviceCapabilities.RamTier.OK -> "OK" to colors.green

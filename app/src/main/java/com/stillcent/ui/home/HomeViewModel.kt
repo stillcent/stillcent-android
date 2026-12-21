@@ -12,14 +12,18 @@ import com.stillcent.data.repository.AccountRepository
 import com.stillcent.data.repository.ProcessingConfigurationRepository
 import com.stillcent.data.repository.SmsIngestionRepository
 import com.stillcent.data.repository.SmsReviewRepository
+import com.stillcent.data.repository.TransactionAuditDetails
 import com.stillcent.data.repository.TransactionRepository
+import com.stillcent.notifications.NotificationListenerHealth
 import com.stillcent.sms.SmsWorkScheduler
 import com.stillcent.ui.common.CurrencyFormatter
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
+import com.stillcent.pipeline.PipelineService
 import com.stillcent.pipeline.sms.SmsContractAssets
 import com.stillcent.pipeline.sms.SmsPrefilter
 import com.stillcent.pipeline.AlertSourcePreferences
@@ -33,6 +37,7 @@ import com.stillcent.hardware.isPublishedModelArtifact
 import com.stillcent.hardware.resolveActiveSlmTier
 import com.stillcent.inference.ModelDownloader
 import com.stillcent.inference.SlmModelStorage
+import com.stillcent.setup.AdaptiveHistoryScanPolicy
 import com.stillcent.setup.SetupImportState
 import com.stillcent.setup.SetupImportStatus
 import com.stillcent.setup.SetupImportStore
@@ -111,7 +116,10 @@ data class HomeUiState(
     val heatmapState: CashFlowHeatmapState = CashFlowHeatmapState(),
     val monthlyStatement: MonthlyStatementData? = null,
     val selectedTransaction: Transaction? = null,
-    val accounts: List<Account> = emptyList()
+    val accounts: List<Account> = emptyList(),
+    val bankSmsEnabled: Boolean = true,
+    val notificationAccessGranted: Boolean = false,
+    val waitingSyncAlertCount: Int = 0
 )
 
 /**
@@ -433,6 +441,8 @@ class HomeViewModel private constructor(
     private val smsIngestionRepository: SmsIngestionRepository,
     private val smsWorkScheduler: SmsWorkScheduler,
     private val alertSourcePreferences: AlertSourcePreferences?,
+    private val notificationListenerHealth: NotificationListenerHealth?,
+    private val pipelineService: PipelineService?,
     @Suppress("UNUSED_PARAMETER") unusedMarker: Boolean
 ) : ViewModel() {
 
@@ -456,7 +466,9 @@ class HomeViewModel private constructor(
         smsReviewRepository: SmsReviewRepository,
         smsIngestionRepository: SmsIngestionRepository,
         smsWorkScheduler: SmsWorkScheduler,
-        alertSourcePreferences: AlertSourcePreferences
+        alertSourcePreferences: AlertSourcePreferences,
+        notificationListenerHealth: NotificationListenerHealth,
+        pipelineService: PipelineService
     ) : this(
         context = context,
         transactionRepository = transactionRepository,
@@ -477,6 +489,8 @@ class HomeViewModel private constructor(
         smsIngestionRepository = smsIngestionRepository,
         smsWorkScheduler = smsWorkScheduler,
         alertSourcePreferences = alertSourcePreferences,
+        notificationListenerHealth = notificationListenerHealth,
+        pipelineService = pipelineService,
         unusedMarker = false
     )
 
@@ -519,6 +533,8 @@ class HomeViewModel private constructor(
         smsIngestionRepository = smsIngestionRepository,
         smsWorkScheduler = smsWorkScheduler,
         alertSourcePreferences = null,
+        notificationListenerHealth = null,
+        pipelineService = null,
         unusedMarker = true
     )
 
@@ -533,6 +549,11 @@ class HomeViewModel private constructor(
     private val _selectedCurrency = MutableStateFlow<String?>(null)
     private val _selectedMonthKey = MutableStateFlow<String?>(null)
     private val _selectedTransaction = MutableStateFlow<Transaction?>(null)
+    private val _notificationAccessGranted = MutableStateFlow(
+        notificationListenerHealth?.isPermissionGranted() ?: false
+    )
+    private val _waitingSmsAlertCount = MutableStateFlow(0)
+    private val historyScanPolicy = AdaptiveHistoryScanPolicy()
     private var requestedManualServiceRunId: String? = null
 
     val activeHistoricalSms: Flow<HistoricalSmsProcessingActivity?> =
@@ -571,8 +592,21 @@ class HomeViewModel private constructor(
         val selectedDayIso: String?,
         val selectedCurrency: String?,
         val selectedMonthKey: String?,
-        val selectedTransaction: Transaction?
+        val selectedTransaction: Transaction?,
+        val bankSmsEnabled: Boolean,
+        val notificationAccessGranted: Boolean,
+        val waitingSyncAlertCount: Int
     )
+
+    private val bankSmsEnabledFlow: StateFlow<Boolean> =
+        alertSourcePreferences?.bankSmsEnabled ?: MutableStateFlow(true)
+
+    private val waitingSyncAlertCountFlow: Flow<Int> = combine(
+        smsIngestionRepository.observePendingManualCandidateCount(),
+        _waitingSmsAlertCount
+    ) { pendingManualNotifications, waitingSms ->
+        (pendingManualNotifications + waitingSms).coerceAtLeast(0)
+    }
 
     private val heatmapViewInputs: Flow<HeatmapViewInputs> = combine(
         accountRepository.getAll(),
@@ -580,7 +614,10 @@ class HomeViewModel private constructor(
         _selectedDayIso,
         _selectedCurrency,
         _selectedMonthKey,
-        _selectedTransaction
+        _selectedTransaction,
+        bankSmsEnabledFlow,
+        _notificationAccessGranted,
+        waitingSyncAlertCountFlow
     ) { parts ->
         @Suppress("UNCHECKED_CAST")
         HeatmapViewInputs(
@@ -589,7 +626,10 @@ class HomeViewModel private constructor(
             selectedDayIso = parts[2] as String?,
             selectedCurrency = parts[3] as String?,
             selectedMonthKey = parts[4] as String?,
-            selectedTransaction = parts[5] as Transaction?
+            selectedTransaction = parts[5] as Transaction?,
+            bankSmsEnabled = parts[6] as Boolean,
+            notificationAccessGranted = parts[7] as Boolean,
+            waitingSyncAlertCount = parts[8] as Int
         )
     }
 
@@ -768,7 +808,10 @@ class HomeViewModel private constructor(
             heatmapState = heatmapState,
             monthlyStatement = monthlyStatement,
             selectedTransaction = hmInputs.selectedTransaction,
-            accounts = hmInputs.accounts
+            accounts = hmInputs.accounts,
+            bankSmsEnabled = hmInputs.bankSmsEnabled,
+            notificationAccessGranted = hmInputs.notificationAccessGranted,
+            waitingSyncAlertCount = hmInputs.waitingSyncAlertCount
         )
     }.stateIn(
         scope = viewModelScope,
@@ -790,6 +833,20 @@ class HomeViewModel private constructor(
                     }
                     if (matchesRequest && !acknowledgement.accepted) {
                         showManualStartFailure()
+                    }
+                }
+        }
+        viewModelScope.launch {
+            combine(
+                syncManager.syncState.map { it.status }.distinctUntilChanged(),
+                bankSmsEnabledFlow
+            ) { status, _ -> status }
+                .collect { status ->
+                    if (
+                        status == HomeSyncState.Status.IDLE ||
+                        status == HomeSyncState.Status.DONE
+                    ) {
+                        refreshWaitingSmsAlertCount()
                     }
                 }
         }
@@ -826,6 +883,9 @@ class HomeViewModel private constructor(
     fun selectTransaction(transaction: Transaction?) {
         _selectedTransaction.value = transaction
     }
+
+    suspend fun loadAuditDetails(transaction: Transaction): TransactionAuditDetails =
+        smsReviewRepository.loadAuditDetailsForTransaction(transaction)
 
     fun saveGroundedEdit(
         original: Transaction,
@@ -1198,10 +1258,64 @@ class HomeViewModel private constructor(
 
     fun refreshPermissionHealth() {
         reconcilePreparedModelAvailability()
+        _notificationAccessGranted.value =
+            notificationListenerHealth?.isPermissionGranted() ?: false
         val effectiveSmsGranted =
             alertSourcePreferences?.bankSmsEnabled?.value == false ||
                 smsRepository.hasPermissions()
         reconcileSmsPermission(effectiveSmsGranted)
+        refreshWaitingSmsAlertCount()
+    }
+
+    fun refreshWaitingSmsAlertCount() {
+        val pipeline = pipelineService ?: return
+        val prefs = alertSourcePreferences ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            val smsEnabled = prefs.bankSmsEnabled.value
+            val setupState = setupImportStore.state.value
+            if (
+                !smsEnabled ||
+                !smsRepository.hasPermissions() ||
+                !manualRecentSyncAvailable(setupState.status) ||
+                !setupState.modelPrepared ||
+                onboardingSyncManager.syncState.value.isRunning ||
+                manualSmsOperationIsRunning(
+                    state = syncManager.syncState.value,
+                    startPending = syncManager.manualOperationReservation.value != null
+                )
+            ) {
+                _waitingSmsAlertCount.value = 0
+                return@launch
+            }
+            val count = runCatching {
+                val scanWindowDays = historyScanPolicy.firstWindowDays
+                val providerMaxDate = recentScanProviderMaxDate(
+                    state = setupState,
+                    scanWindowDays = scanWindowDays,
+                    nowMillis = System.currentTimeMillis()
+                )
+                val liveSmsMinDate = prefs.liveSmsSyncStartMillis()
+                    .takeIf { it > 0L && !setupState.hasVerifiedCoverage }
+                val rawMessages = smsRepository.fetchHistory(
+                    daysBack = scanWindowDays,
+                    limit = Int.MAX_VALUE,
+                    maxDate = providerMaxDate,
+                    minDate = liveSmsMinDate
+                )
+                var eligible = 0
+                for (message in rawMessages) {
+                    if (
+                        SmsPrefilter.evaluate(message.body).passed &&
+                        pipeline.discoveryDisposition(message) ==
+                        PipelineService.DiscoverySourceDisposition.PROCESS
+                    ) {
+                        eligible += 1
+                    }
+                }
+                eligible
+            }.getOrDefault(0)
+            _waitingSmsAlertCount.value = count
+        }
     }
 
     fun onSmsPermissionResult(granted: Boolean) {

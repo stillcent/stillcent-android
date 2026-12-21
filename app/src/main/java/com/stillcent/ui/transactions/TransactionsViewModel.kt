@@ -13,6 +13,7 @@ import com.stillcent.data.repository.AccountRepository
 import com.stillcent.data.repository.ProcessingConfigurationRepository
 import com.stillcent.data.repository.SmsReviewInboxItem
 import com.stillcent.data.repository.SmsReviewRepository
+import com.stillcent.data.repository.TransactionAuditDetails
 import com.stillcent.data.repository.TransactionRepository
 import com.stillcent.inference.SlmRuntimeOwner
 import com.stillcent.pipeline.AlertSourcePreferences
@@ -82,7 +83,8 @@ data class TransactionsUiState(
     val processingOperations: List<SmsProcessingOperationEntity> = emptyList(),
     val reviewCases: List<SmsReviewCaseEntity> = emptyList(),
     val reviewInboxItems: List<SmsReviewInboxItem> = emptyList(),
-    val highlightedDateIso: String? = null
+    val highlightedDateIso: String? = null,
+    val bankSmsEnabled: Boolean = true
 )
 
 @HiltViewModel
@@ -233,6 +235,9 @@ class TransactionsViewModel private constructor(
         deduplicateProcessingOperations(operations, liveIds)
     }
 
+    private val bankSmsEnabledFlow: StateFlow<Boolean> =
+        alertSourcePreferences?.bankSmsEnabled ?: MutableStateFlow(true)
+
     val uiState: StateFlow<TransactionsUiState> = combine(
         transactionRepository.getAllByDateDesc(),
         _activeSegment,
@@ -245,7 +250,8 @@ class TransactionsViewModel private constructor(
         visibleProcessingOperations,
         smsReviewRepository.observeOpenInboxItems(),
         _highlightedDateIso,
-        primaryCurrencyFlow
+        primaryCurrencyFlow,
+        bankSmsEnabledFlow
     ) { flowsArray ->
         @Suppress("UNCHECKED_CAST")
         val txs = flowsArray[0] as List<Transaction>
@@ -263,6 +269,7 @@ class TransactionsViewModel private constructor(
         val inboxItems = flowsArray[9] as List<SmsReviewInboxItem>
         val highlightedDate = flowsArray[10] as String?
         val confirmedPrimary = flowsArray[11] as String?
+        val bankSmsEnabled = flowsArray[12] as Boolean
 
         val directionFilter = TimelineDirectionFilter.fromLegacySegment(segment)
         val primaryCurrency = CurrencyFormatter.normalizeCode(confirmedPrimary, "INR")
@@ -324,7 +331,8 @@ class TransactionsViewModel private constructor(
             processingOperations = processing,
             reviewCases = inboxItems.map { it.reviewCase },
             reviewInboxItems = inboxItems,
-            highlightedDateIso = highlightedDate
+            highlightedDateIso = highlightedDate,
+            bankSmsEnabled = bankSmsEnabled
         )
     }
     .stateIn(
@@ -349,6 +357,37 @@ class TransactionsViewModel private constructor(
 
     fun selectTransaction(transaction: Transaction?) {
         _selectedTransaction.value = transaction
+    }
+
+    suspend fun loadAuditDetails(transaction: Transaction): TransactionAuditDetails =
+        smsReviewRepository.loadAuditDetailsForTransaction(transaction)
+
+    fun applyStatementCounterpartyFilter(counterparty: String) {
+        _highlightedDateIso.value = null
+        _activeSegment.value = "All"
+        _selectedAccountId.value = TIMELINE_ALL_ACCOUNTS_FILTER
+        _sortOption.value = SortOption.DATE_DESC
+        _searchQuery.value = counterparty.trim()
+    }
+
+    fun applyStatementAccountFilter(accountKey: String) {
+        _highlightedDateIso.value = null
+        _activeSegment.value = "All"
+        _sortOption.value = SortOption.DATE_DESC
+        when {
+            accountKey == "__unassigned__" -> {
+                _searchQuery.value = ""
+                _selectedAccountId.value = TIMELINE_UNASSIGNED_ACCOUNT_FILTER
+            }
+            accountKey.startsWith("label:") -> {
+                _selectedAccountId.value = TIMELINE_ALL_ACCOUNTS_FILTER
+                _searchQuery.value = accountKey.removePrefix("label:").trim()
+            }
+            else -> {
+                _searchQuery.value = ""
+                _selectedAccountId.value = accountKey
+            }
+        }
     }
 
     fun selectAccount(accountId: String) {

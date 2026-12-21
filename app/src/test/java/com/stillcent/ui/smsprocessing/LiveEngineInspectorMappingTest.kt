@@ -261,6 +261,9 @@ class LiveEngineInspectorMappingTest {
             )
         )
         assertTrue(shouldShowBlockingSetupCard(recentError))
+
+        val openReviewsOnly = healthyIdle.copy(openReviewCount = 3)
+        assertFalse(shouldShowBlockingSetupCard(openReviewsOnly))
     }
 
     private fun telemetryModel(

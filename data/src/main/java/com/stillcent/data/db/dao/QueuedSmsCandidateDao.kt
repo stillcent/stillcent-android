@@ -256,4 +256,30 @@ interface QueuedSmsCandidateDao {
         """
     )
     suspend fun countByOriginAndState(origin: String, state: String): Int
+
+    @Query(
+        """
+        SELECT COUNT(*) FROM queued_sms_candidates
+        WHERE origin = 'manual' AND state = 'pending'
+        """
+    )
+    fun observePendingManualCount(): Flow<Int>
+
+    @Query(
+        """
+        SELECT candidateKey FROM queued_sms_candidates
+        WHERE origin = 'manual' AND state = 'pending'
+        ORDER BY createdAt ASC, candidateKey ASC
+        """
+    )
+    suspend fun getPendingManualKeys(): List<String>
+
+    @Query(
+        """
+        UPDATE queued_sms_candidates
+        SET origin = 'automatic', updatedAt = :updatedAt
+        WHERE origin = 'manual' AND state = 'pending'
+        """
+    )
+    suspend fun promotePendingManualToAutomatic(updatedAt: Long): Int
 }

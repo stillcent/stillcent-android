@@ -36,6 +36,7 @@ import com.stillcent.ui.onboarding.HistoricalSmsProcessingActivity
 import com.stillcent.ui.onboarding.OnboardingScreen
 import com.stillcent.ui.review.ReviewDetailScreen
 import com.stillcent.ui.review.ReviewInboxScreen
+import com.stillcent.ui.settings.DiagnosticsScreen
 import com.stillcent.ui.settings.SettingsScreen
 import com.stillcent.ui.smsprocessing.LiveEngineInspectorSheet
 import com.stillcent.ui.smsprocessing.SmsPipelinePhase
@@ -126,6 +127,8 @@ private fun StillCentMainShell(
 
     var inspectedTarget by remember { mutableStateOf<SmsProcessingTarget?>(null) }
     var pendingTimelineJumpDay by remember { mutableStateOf<String?>(null) }
+    var pendingCounterpartyFilter by remember { mutableStateOf<String?>(null) }
+    var pendingAccountFilter by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(historicalRunState.runId) {
         val current = inspectedTarget
@@ -156,9 +159,13 @@ private fun StillCentMainShell(
         bottomBar = {
             val navBackStackEntry by navController.currentBackStackEntryAsState()
             val currentDestination = navBackStackEntry?.destination
-            val activeTabRoute = Screen.tabs.firstOrNull { tab ->
-                currentDestination?.hierarchy?.any { it.route == tab.route } == true
-            }?.route
+            val activeTabRoute = when {
+                currentDestination?.hierarchy?.any { it.route == Screen.Diagnostics.route } == true ->
+                    Screen.Settings.route
+                else -> Screen.tabs.firstOrNull { tab ->
+                    currentDestination?.hierarchy?.any { it.route == tab.route } == true
+                }?.route
+            }
 
             DirectionBBottomBar(
                 currentRoute = activeTabRoute,
@@ -201,7 +208,21 @@ private fun StillCentMainShell(
                     activeLiveSummary = activeLiveSummary,
                     onInspectLiveEngine = openInspector,
                     onJumpToTimeline = { isoDate ->
+                        pendingCounterpartyFilter = null
+                        pendingAccountFilter = null
                         pendingTimelineJumpDay = isoDate
+                        navigateToTransactionsTab()
+                    },
+                    onJumpToCounterparty = { counterparty ->
+                        pendingTimelineJumpDay = null
+                        pendingAccountFilter = null
+                        pendingCounterpartyFilter = counterparty
+                        navigateToTransactionsTab()
+                    },
+                    onJumpToAccount = { accountId ->
+                        pendingTimelineJumpDay = null
+                        pendingCounterpartyFilter = null
+                        pendingAccountFilter = accountId
                         navigateToTransactionsTab()
                     }
                 )
@@ -228,10 +249,25 @@ private fun StillCentMainShell(
                     activeLiveSummary = activeLiveSummary,
                     onInspectLiveEngine = openInspector,
                     jumpToDateIso = pendingTimelineJumpDay,
-                    onConsumeJumpToDate = { pendingTimelineJumpDay = null }
+                    onConsumeJumpToDate = { pendingTimelineJumpDay = null },
+                    filterCounterparty = pendingCounterpartyFilter,
+                    onConsumeFilterCounterparty = { pendingCounterpartyFilter = null },
+                    filterAccountId = pendingAccountFilter,
+                    onConsumeFilterAccount = { pendingAccountFilter = null }
                 )
             }
-            composable(Screen.Settings.route) { SettingsScreen() }
+            composable(Screen.Settings.route) {
+                SettingsScreen(
+                    onOpenDiagnostics = {
+                        navController.navigate(Screen.Diagnostics.route)
+                    }
+                )
+            }
+            composable(Screen.Diagnostics.route) {
+                DiagnosticsScreen(
+                    onNavigateBack = { navController.popBackStack() }
+                )
+            }
             composable(Screen.Reviews.route) {
                 ReviewInboxScreen(
                     onOpenReview = { reviewCaseId ->

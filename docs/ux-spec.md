@@ -26,7 +26,7 @@
 | `canvas` | `#F4F1EA` | `#121315` | Screen background & timeline time-badge mask |
 | `surface` | `#FAF8F4` | `#1B1C1F` | Cards, bottom navigation bar, modal sheets |
 | `surfaceRecessed` | `#EAE5DA` | `#24262B` | Empty heatmap cells, segmented control wells, timeline date header bands |
-| `inkPrimary` | `#121315` | `#F4F1EA` | Primary text, active filter pills, Merchant highlight |
+| `inkPrimary` | `#121315` | `#F4F1EA` | Primary text, active filter pills, Counterparty highlight |
 | `inkMuted` | `#68635B` | `#9A958B` | Secondary text, captions, inactive icons/labels |
 | `rule` | `#DDD7CB` | `#2B2D32` | `1px` card borders and internal list dividers |
 | `ruleStrong` | `#C5BEB0` | `#3E4148` | Vertical timeline spine, month dividers, switch outlines |
@@ -61,9 +61,9 @@ Both Android and iOS standardize on **3 tabs**:
 
 | Tab | Android / iOS Role | Active Indicator |
 | :--- | :--- | :--- |
-| **Home** | Cash-Flow Heatmap instrument, contextual readout, single quiet engine strip (when active), Needs Review strip (when `> 0`), Recent / Selected-Day activity | Icon + label in `inkPrimary` + `4dp` Vermilion dot underneath |
-| **Transactions** | Vertical Chronological Timeline, Search + Direction/Account filters, single deduplicated live processing row, pinned Needs Review queue | Same + Vermilion count badge when `reviewCount > 0` |
-| **Settings** | Real, grounded currency, appearance, ingestion/permissions, on-device AI, privacy/erase, and collapsed diagnostics | Same |
+| **Home** | Cash-Flow Heatmap instrument, contextual readout, single quiet engine strip (when active), Needs Confirmation strip (when `> 0`), Recent / Selected-Day activity or Day-1 Get Started card | Icon + label in `inkPrimary` + `4dp` Vermilion dot underneath |
+| **Transactions** | Vertical Chronological Timeline, Search + Direction/Account filters, single deduplicated live processing row, pinned Needs Confirmation queue | Same + Vermilion count badge when `reviewCount > 0` |
+| **Settings** | Consumer sections (`GENERAL`, `ACCOUNTS`, `ALERT CAPTURE & SYNC`, `ON-DEVICE AI`, `PRIVACY & DATA`, `ADVANCED` → `Diagnostics & Processing`) + quiet version footer | Same |
 
 ---
 
@@ -74,10 +74,13 @@ Both Android and iOS standardize on **3 tabs**:
 1. **Header Bar:**
    - Left: Rams Counterbalance brand mark (`24dp/pt`) + `StillCent` + subtle mono eyebrow `ON-DEVICE · <PRIMARY_CURRENCY>`.
    - Right:
-     - **Android:** Compact `Sync` button (triggers 7-day recent SMS scan, or opens Live Engine Inspector if already running).
+     - **Android:** Compact `Sync` button visible when **Bank SMS is enabled** or a sync is actively running; hidden when Bank SMS is off and idle. Plus `+` Quick Add button.
      - **iOS:** Compact `+ Alert` button (opens Manual Alert Import).
-2. **Blocking Setup / Attention Conditions (Only when required):**
-   - Unconfirmed primary currency banner (both platforms) or Initial Model Setup / broken SMS permission card (Android) still surface cleanly when blocking action is genuinely required.
+2. **At Most One Operational Strip Above Heatmap (Strict Priority):**
+   1. Unconfirmed primary currency banner (localized currency dropdown via `CurrencyFormatter.displayLabelFor`).
+   2. Active live engine strip (`Reading alerts on this phone` · `View ›`).
+   3. Blocking setup / permission / model card (never duplicated for open review count — open reviews live exclusively in the strip below the heatmap).
+   4. Model upgrade banner (if available and not dismissed).
    - When healthy & idle, **zero operational banners appear** above the Heatmap.
 3. **Hero + Cash-Flow Heatmap Instrument Card:**
    - **Top Header Row:**
@@ -99,16 +102,18 @@ Both Android and iOS standardize on **3 tabs**:
    - **Tap-a-Month → Monthly Statement Sheet:**
      - Tapping any month label opens a modal bottom sheet displaying:
        1. 3-up Cash Flow cards (`Outflow`, `Inflow`, `Net`).
-       2. `Top Outflow Merchants` (ranked horizontal progress bars using real grounded merchant names — no speculative AI categories).
-       3. `By Account` split (entry count, outflow, inflow per account).
+       2. `Top Outflow Counterparties` (ranked horizontal progress bars using real counterparty names — no speculative AI categories). Tapping any counterparty row dismisses the sheet and jumps to `Transactions` pre-filtered by search query.
+       3. `By Account` split (entry count, outflow, inflow per account). Tapping any account row dismisses the sheet and jumps to `Transactions` pre-filtered to that account.
+       - Empty state copy: `"No outflows in this month"`.
    - **Tap-a-Day → Coupled Activity Feed + Contextual Timeline Jump:**
-     - Tapping any day tile locks a `inkPrimary` selection ring onto that tile (tapping again clears selection), updates the Hero Readout to that day, and filters the Activity Feed below to that day's transactions.
+     - Tapping any day tile locks a `inkPrimary` selection ring onto that tile (tapping again clears selection), updates the Hero Readout to that day (heading `<DAY_HEADING>`, e.g. `SAT 29 NOV`, without an `ENTRIES ·` prefix), and filters the Activity Feed below to that day's transactions.
      - **Activity Feed Header Action (`Timeline ›`):**
        - **No day selected:** Enabled `Timeline ›` → switches to `Transactions` at the top (latest).
        - **Selected day has ≥ 1 entry:** Enabled `Timeline (<d MMM>) ›` → switches to `Transactions`, clears conflicting search/direction/account filters so the day is guaranteed visible, scrolls directly to that date's section header, and highlights that header band with a `vermilionSoft` tint + `3dp` Vermilion left bar.
-       - **Selected day has 0 entries:** Disabled & muted (`~35%` opacity, non-clickable) right next to `"No verified entries on this day"`.
-4. **Compact Needs Review Strip:**
-   - Rendered **only when `openReviewCount > 0`**. Single card with Vermilion dot, `"<N> alert(s) need review"`, and `"Review ›"` action opening the review flow.
+       - **Selected day has 0 entries:** Disabled & muted (`~35%` opacity, non-clickable) right next to `"No transactions on this day"`.
+   - **Day-1 Get Started Card:** When `totalTransactionCount == 0` and no day is selected, replace the passive empty state with an actionable **Get Started** card (`Add Your First Entry`, plus `Manage Alert Capture` when alert capture is not yet active). Disappears once `totalTransactionCount >= 1`.
+4. **Compact Needs Confirmation Strip:**
+   - Rendered **only when `openReviewCount > 0`**. Single card with Vermilion dot, `"1 transaction to confirm"` / `"<N> transactions to confirm"`, `"Quick check before they're saved"`, and `"Review ›"` action opening the confirmation flow.
 
 ---
 
@@ -116,47 +121,67 @@ Both Android and iOS standardize on **3 tabs**:
 
 1. **Ordering (Locked):** **Monotonic Newest-First** — days ordered newest-first (`TODAY` → `YESTERDAY` → older) AND entries within each day ordered newest-first (`18:42` → `08:51`). Scrolling downward always moves continuously backward in time; freshly captured transactions appear at the very top of `TODAY`.
 2. **Sticky Top Chrome (Unified Parity):**
-   - Header: `Transactions` + eyebrow `CHRONOLOGICAL TIMELINE`, plus Search icon button, manual entry action (`Add Transaction`), and platform sync/import action (`Sync` on Android, `+ Import` on iOS). Expanding Search replaces the header inline with a crisp search bar (`Counterparty, amount, account…`).
+   - Header: `Transactions` + eyebrow `CHRONOLOGICAL TIMELINE`, plus Search icon button, manual entry action (`+` → Amount-First **Add Transaction** sheet), and conditional platform sync/import action (`Sync` on Android when **Bank SMS is enabled** or sync is running; `+ Import` on iOS). Expanding Search replaces the header inline with a crisp search bar (`Counterparty, amount, account…`).
    - Horizontal filter strip: Direction pills (`All`, `Out`, `In`) `|` Account pills (`All Accounts`, each owned account e.g. `HDFC ··4821`, plus `Unassigned` if any exist). Active pills use inverted `inkPrimary` fill + `canvas` text.
 3. **Pinned Active Sections Above Timeline (Only when non-empty):**
    - **Single Deduplicated Live Processing Row** (see §4.4).
-   - **Pinned `Needs Review (N)` Card** with `vermilionSoft` header band; tapping any item opens the Unified 4-Field Grounded Editor in Review mode.
+   - **Pinned `NEEDS CONFIRMATION (N)` Card** (`Tap to confirm`) with `vermilionSoft` header band; tapping any item opens the Unified 4-Field Editor in Quick Check mode.
 4. **Day-Bounded Vertical Timeline:**
    - **Date Header Band:** Full-width bar on `surfaceRecessed` bordered top & bottom by `rule`: left shows uppercase mono date (`TODAY · THU 04 DEC`, `YESTERDAY · WED 03 DEC`, `SAT 29 NOV`), right shows daily inflow (`+₹...` in green) and outflow (`−₹...` in muted/ink).
    - **Vertical Spine:** A `1px` line (`ruleStrong`) runs vertically through the left rail (`~42dp/pt` from leading edge), **starting cleanly beneath the Date Header and terminating at the day's last transaction** — breaking cleanly across date boundaries (never running through date headers).
    - **Overlapping Time Nodes:** Centered over the vertical rail for each entry is a `canvas`-filled pill bordered by `rule` containing a `6px` semantic dot (`vermilion` for debit, `green` for credit) + tabular mono `HH:MM`.
-   - **Entry Row (Right of Rail):** Compact `surface` card bordered by `rule`: Merchant name + account label (`HDFC ··4821`) on left; signed tabular mono amount on right (`green` for credit, `inkPrimary` for debit).
-5. **Verified Ledger Receipt (Tap any Transaction):**
-   - Header: `VERIFIED LEDGER RECEIPT` + **`Edit`** button (enabled on **BOTH Android and iOS**) + Close button.
+   - **Entry Row (Right of Rail):** Compact `surface` card bordered by `rule`: Counterparty name + account label (`HDFC ··4821`) on left; signed tabular mono amount on right (`green` for credit, `inkPrimary` for debit).
+   - **Empty State:** `"No transactions yet"` — `"Payment alerts appear here automatically once capture is enabled, or tap + to add one."`
+5. **Amount-First Quick Add (`Add Transaction`):**
+   - Eyebrow: `QUICK ADD`. Centered Hero card with `Outflow (−)` | `Inflow (+)` toggle, auto-focused `34.sp` tabular monospace amount input, and compact currency pill dropdown using localized names (`₹ INR — Indian Rupee`).
+   - Details card: **Counterparty**, **Account** chips + inline `+ New Account`, **editable Date & Time row** (`DatePickerDialog` + `TimePicker`), and optional **Note**.
+   - Footer helper: `"Saved directly to your local ledger — great for cash or split expenses."` · CTA: `"Save Transaction"`.
+6. **Receipt Sheet (Tap any Transaction):**
+   - Header: **`Receipt`** + **`Edit`** button (enabled on **BOTH Android and iOS**) + Close button.
    - Body:
-     - Hero card (Direction eyebrow, large tabular mono amount, Merchant).
-     - Metadata card (`Account`, `Timestamp`, `Extraction / Audit`).
-     - **Separate Local Evidence Card** (retained locally for saved transactions on both platforms):
-       - **Android:** Header `SOURCE ALERT · LOCAL EVIDENCE` (or `LINKED SOURCES (N) · LOCAL EVIDENCE` when merged across channels), inner provenance bar, monospace full raw alert body.
+     - Hero card (Direction eyebrow, large tabular mono amount, Counterparty).
+     - Metadata card (`Account`, `Date & Time`, `Captured via` with quiet `Edited` pill when edited).
+     - **Separate Original Alert Card** (retained locally for saved transactions on both platforms):
+       - **Android:** Header `ORIGINAL ALERT` (or `ORIGINAL ALERTS (N)` when merged across channels), inner provenance bar, monospace full raw alert body.
        - **iOS:** Header `SOURCE ALERT · LOCAL EVIDENCE`, monospace full forwarded alert body (`InboxAlert.rawBody`), showing `from <sender>` *only* if `sender` is non-empty.
+     - Quiet **`Processing & Audit Details ›`** card opening the **Processing Details** sheet (see §4.3.1).
      - **`Delete Transaction`** button (destructive vermilion, with confirmation dialog).
 
 ---
 
-### 4.3 Unified 4-Field Tap-Word Grounded Editor (Review & Edit — Both Platforms)
+### 4.3 Unified 4-Field Tap-Word Editor (Confirm & Edit — Both Platforms)
 
-One reusable UI component powers **both** resolving `Needs Review` alerts **and** editing saved transactions across **both Android and iOS**:
+One reusable UI component powers **both** confirming pending alerts (**`Confirm Transaction`** / **`QUICK CHECK`**) **and** editing saved transactions (**`EDIT TRANSACTION`**) across **both Android and iOS**:
 
 1. **Context Banner:**
-   - In **Review mode:** `"Why review: <reason>"`.
-   - In **Edit mode:** `"Select a field below and tap words in the source alert to update this saved transaction."`
-2. **Step 1 — 2×2 Field Selector Switches:**
+   - In **Review / Quick Check mode:** `"Why review: <reason>"`.
+   - In **Edit mode:** `"Select a field below and tap words in the alert to update this saved transaction."`
+2. **Step 1 — 2×2 Field Selector Switches (`1 · SELECT A DETAIL TO FIX`):**
    - **`Counterparty`** (`inkPrimary` highlight, **multi-word** toggleable)
    - **`Amount`** (`vermilion` highlight, **multi-word** toggleable — e.g. `INR` + `1,450.00` or `Rs.` + `640.00`, sorted by token index and parsed cleanly to exact minor units)
    - **`Direction`** (`amber` highlight, word-grounded — tapping words like `debited` / `Spent` / `Sent` / `credited` / `received` auto-infers Debit/Credit — **plus** an explicit `Debit | Credit` segmented switch shown whenever `Direction` is active so ambiguous or wording-free alerts are always solvable!)
    - **`Account`** (`green` highlight, **multi-word** toggleable — e.g. `HDFC` + `Bank` + `A/c` + `*4821` or `ICICI` + `Card` + `XX9012`, sorted by token index with owned account matching/creation)
-3. **Step 2 — Tap-Word Source Evidence Box (`2 · TAP WORDS IN SOURCE ALERT`):**
+   - Hint beneath field grid: `"Editing: <field>"`.
+3. **Step 2 — Tap-Word Source Evidence Box (`2 · TAP WORDS IN THE ALERT`):**
    - Source alert rendered as tappable monospace word chips inside a `surface` frame (`ruleStrong` border). Tapping a word assigns it to the currently selected field and highlights it in that field's semantic color (automatically unassigning it from any previous field).
 4. **Optional Manual Fallback (Collapsed Disclosure):**
-   - Subtle expandable `"Type custom value / Pick saved account"` section beneath the token box for edge cases where a merchant code is cryptic (e.g. `RAZORPAY*BLRTK` → `Blue Tokai`), the user wants to switch to a different owned account, or no source body is attached. Keeps box-tapping as the effortless 95% default.
+   - Subtle expandable `"Type custom value / Pick saved account"` section beneath the token box for edge cases where a counterparty code is cryptic (e.g. `RAZORPAY*BLRTK` → `Blue Tokai`), the user wants to switch to a different owned account, or no source body is attached. Keeps box-tapping as the effortless 95% default.
 5. **Footer Actions:**
-   - **Review mode:** `Not a Transaction` (discards/scrubs to body-free tombstone) + `Save Grounded Entry`.
-   - **Edit mode:** `Cancel` + `Save Corrections` (commits projection edit & preserves audit revision history).
+   - **Review mode:** `Not a Transaction` (discards safely on-device) + `Confirm & Save` (or `Save as Separate` for possible duplicates).
+   - **Edit mode:** `Cancel` + `Save Changes` (commits projection edit & preserves audit revision history).
+6. **Review Inbox & Detail Copy (Android):**
+   - `ReviewInboxScreen`: `"Needs Confirmation"` / `"ALERTS WAITING FOR YOUR CHECK"`.
+   - `ReviewDetailScreen`: `"Confirm Transaction"` / `"QUICK CHECK"`, with quiet **`Processing details ›`** link opening `ProcessingDetailsSheet`.
+
+#### 4.3.1 Processing Details & Audit Inspector Sheet (Android)
+
+Progressive-disclosure modal sheet (`ProcessingDetailsSheet`) reachable quietly from both **`Receipt`** and **`Confirm Transaction`**:
+1. **Outcome Summary Card (Always Visible):** Status badge (`Saved`, `Edited`, `Needs Confirmation`, `Manual Entry`), plain-English outcome sentence, linked amount & account summary.
+2. **Audit Inspector Card (Single grouped card of 4 collapsed disclosures):**
+   - **Decision Trace:** Contract release ID, operation state, persistence gate result, and Direction B–styled `DecisionTraceTimeline`.
+   - **Extractor Request & Response:** Model name, runtime profile / token metrics, completion status, request JSON, raw output, and validated selection JSON.
+   - **Source Metadata:** Channel, source app/package, sender, retention state, and raw alert body (or privacy-cleared indicator).
+   - **Database Record Values:** Transaction ID, exact minor units & currency scale, timestamps, account ID & label.
 
 ---
 
@@ -164,20 +189,21 @@ One reusable UI component powers **both** resolving `Needs Review` alerts **and*
 
 Replaces the previous Android redundancy where `TransactionsScreen` could render *both* a generic unsettled Room `"Processing"` card and `SmsPipelineActivityCard` for the exact same SMS, while `HomeScreen` duplicated full telemetry cards and sheets.
 
-1. **Single Root Sheet (`LiveEngineInspectorSheet`):**
+1. **Single Root Sheet (`Syncing Alerts` / `LiveEngineInspectorSheet`):**
    - Lifted to the app root (`StillCentRoot` on Android; `AppRootView` on iOS).
-   - **Android:** Displays Source SMS, 4-stage pipeline (`1 · Deterministic Prefilter` → `2 · Local Prompt & Context` → `3 · Grounded Selection` → `4 · Encrypted Persistence` with `DONE / LIVE / WAIT` statuses), **Live Decoded Tokens** streaming terminal box (`tok/s` + real-time token delta from `llama.cpp`), and `Stop Active Sync`.
+   - **Android:** Header **`Syncing Alerts`** / **`ON-DEVICE · PRIVATE`**, progress summary row (`Reading alert X of Y` + thin progress bar), Source Alert card, consumer-friendly 4-stage pipeline (`1 · Prefilter` → `2 · Local Extraction` → `3 · Verification` → `4 · Encrypted Save` with `DONE / LIVE / WAIT` statuses), **expanded-by-default `LIVE OUTPUT`** streaming terminal box (`tok/s` + real-time token delta from `llama.cpp`), and **`Stop Sync`**.
    - **iOS:** Displays forwarded alert text and honest Apple Foundation Models stage transitions (no fake token streaming).
 2. **Zero Duplicate Cards:**
-   - **Home:** At most **one compact 40dp strip** while work is running (`pulsing vermilion dot` · `Local engine active` · `1/3 · Decoding` · `Inspect →`). Disappears completely when idle.
-   - **Transactions:** **One single deduplicated live row** above `Needs Review` (`Processing · <sender>` · `Live Tokens →` on Android / `Details →` on iOS). Any in-flight operation currently represented by live telemetry **must suppress** its corresponding unsettled `sms_processing_operations` DB row so two cards never represent the same SMS.
-   - Tapping `Inspect` / `Live Tokens →` from *either* tab opens the exact same root `LiveEngineInspectorSheet`.
+   - **Home:** At most **one compact 40dp strip** while work is running (`pulsing vermilion dot` · `Reading alerts on this phone` · `1/3 · Decoding` · `View ›`). Disappears completely when idle.
+   - **Transactions:** **One single deduplicated live row** above `Needs Confirmation` (`Processing · <sender>` · `View ›` on Android / `Details ›` on iOS). Any in-flight operation currently represented by live telemetry **must suppress** its corresponding unsettled `sms_processing_operations` DB row so two cards never represent the same SMS.
+   - Tapping `View ›` from *either* tab opens the exact same root `LiveEngineInspectorSheet`.
 
 ---
 
 ### 4.5 Onboarding & Currency-Aware Bank SMS
 
-- **Welcome Copy (Explicit Payment Alerts):** Clearly explains what "payment alerts" means on each platform (*"payment alerts like app notifications or bank SMS"* on Android; *"payment alerts like Apple Pay taps, app notifications, or bank SMS"* on iOS).
+- **Welcome Copy (`Your finances stay yours`):** 3 crisp Direction B privacy points — *Automatic from your alerts*, *No bank login or account linking*, and *Completely on-device* — explaining what payment alerts mean on each platform.
+- **Localized Currency Picker:** Uses `CurrencyFormatter.displayLabelFor(currency)` (e.g., `₹ INR — Indian Rupee`, `$ USD — US Dollar`).
 - **Currency-Driven Bank SMS Defaults (Shared Across Android & iOS):**
   - **11 SMS-heavy currencies** (`INR`, `AED`, `SAR`, `ZAR`, `PHP`, `IDR`, `MYR`, `THB`, `VND`, `TRY`, `KRW`) default **Bank SMS** `ON` and display both App Notifications (plus Apple Pay on iOS) and Bank SMS during onboarding.
   - **22 global push/wallet-first currencies** (`USD`, `EUR`, `GBP`, `CAD`, `AUD`, `NZD`, `CHF`, `SEK`, `NOK`, `DKK`, `PLN`, `CZK`, `HUF`, `RON`, `JPY`, `HKD`, `SGD`, `TWD`, `ILS`, `BRL`, `MXN`, `CNY`) default **Bank SMS** `OFF`, hide the Bank SMS card and SMS permission prompts during onboarding, and display a plain, non-clickable note: *"Get bank alerts over SMS too? You can enable Bank SMS anytime in Settings."*
@@ -185,33 +211,36 @@ Replaces the previous Android redundancy where `TransactionsScreen` could render
 
 ---
 
-### 4.6 Settings Screen (Grounded Android & iOS Parity)
+### 4.6 Settings Screen & Dedicated Diagnostics (Option A Progressive Disclosure)
 
-Plain `Settings` title (no buzzword subtitles) grouped cleanly into 7 sections matching real codebase functionality:
+Plain `Settings` title (no buzzword subtitles) grouped cleanly into 6 consumer sections + quiet version footer:
 
-1. **Accounts (Shared):**
-   - Manage, rename, or remove confirmed owned accounts.
-2. **Currency & Appearance (Shared):**
-   - Primary currency picker + explicit two-step `Confirm <CODE>` / `Confirmed <CODE>` button (with immutable-snapshot explanation). Changing currency later never overrides an explicit user Bank SMS toggle.
+1. **`GENERAL`**:
+   - Primary currency picker using `CurrencyFormatter.displayLabelFor(currency)`. Steady-state shows no permanent disabled `"Confirmed <CODE>"` button; an inline **`Confirm <CODE>`** button appears **only** when `primaryCurrency != confirmedPrimaryCurrency` (preserving exact confirmation safety). Changing currency later never overrides an explicit user Bank SMS toggle.
    - `Appearance` 3-way segmented control: `Auto` (Follow System) · `Light` · `Dark`.
-3. **Alert Capture & Permissions (Android) / Automations & Sync (iOS):**
+2. **`ACCOUNTS`**:
+   - `Manage Accounts (N)` row with quiet `›` chevron (rename or merge confirmed owned accounts).
+3. **`ALERT CAPTURE & SYNC`**:
    - *Android:*
-     - `App Notifications` switch + `Allow Notification Access` / `Reconnect Alert Listener` + `Monitored Apps` + Android 15/16 sensitive-redaction counter (when `> 0`).
-     - Always-visible `Bank SMS Alerts` switch for all currencies (SMS permission rows and restore actions remain hidden while OFF).
-     - `Alert processing` 3-way segmented control (`Manual` · `Daily` · `Instant`) with configurable `Daily prompt time` chip when `Daily` is selected.
-     - Permission health rows (`Read messages` and `Receive new alerts` only when Bank SMS is ON; `Background progress notifications`; `Daily sync notifications` when Daily mode is active) with inline recovery buttons only when needed.
-   - *iOS:* `Automation Setup` navigation link, always-visible `Bank SMS Alerts` switch (hides Bank SMS shortcut setup and ignores incoming `.sms` Shortcut alerts when OFF), `ShortcutsLink` / Open Shortcuts, and `Retry Saved Alerts`.
-4. **On-Device AI:**
-   - *Android:* Active selected model (`Qwen3-0.6B Q4_K_M` starter, or upgraded tier such as `Qwen3-1.7B` / `Gemma 4 E2B`), live status (`Ready` / `Downloaded` / `Downloading` / `Not prepared`), download progress panel, and Recommended Model Upgrade section when applicable.
+     - `App Notifications` switch + `Allow Notification Access` / `Reconnect Alert Listener` + `Monitored Apps`.
+     - Always-visible `Bank SMS Alerts` switch for all currencies (`"Reads bank & card SMS alerts on this phone"` / `"Off — SMS permission not requested"`).
+     - `Sync Timing` 3-way segmented control (`Instant` · `Daily` · `Manual`) with configurable `Daily Reminder` time chip when `Daily` is selected.
+     - **Streamlined Permissions:** Top-level Settings hides healthy green permission rows and surfaces actionable rows **only** when a required permission or notification channel needs attention. The full permission matrix & sensitive-redaction counter live in `Diagnostics & Processing`.
+   - *iOS:* `Automation Setup` navigation link, always-visible `Bank SMS Alerts` switch, `ShortcutsLink` / Open Shortcuts, and `Retry Saved Alerts`.
+4. **`ON-DEVICE AI`** (compact consumer card):
+   - *Android:* Active selected model (`Qwen3-0.6B Q4_K_M` starter, or upgraded tier such as `Qwen3-1.7B` / `Gemma 4 E2B`), clean status pill (`Ready` / `Downloaded` / `Downloading` / `Not prepared`), plain-English description, and download/upgrade actions when applicable.
    - *iOS:* `Apple Foundation Models` availability status + `Strict span coordinate check` switch.
-5. **Data & Privacy:**
-   - Accurate plain-English copy: saved transactions retain original alert sender & body locally inside the encrypted database as audit evidence; rejected non-transactions are erased into body-free tombstones; no cloud sync.
-   - *(iOS)* `How your data is handled` & `Show Onboarding Again`.
-   - Destructive **`Erase all local financial data`** button (`vermilion` text & border on `vermilionSoft` fill), safely disabled while model/import work runs.
-6. **Advanced Diagnostics (Collapsed Accordion by Default):**
-   - *Android:* `Use GBNF grammar` switch, `Strict span coordinate check` switch, `Device Hardware` (`RAM`, `GPU`, `CPU` features, `Storage`), and `Llama Engine` (`Status`, artifact info, `Load / Unload`).
+5. **`PRIVACY & DATA`**:
+   - Plain-English storage summary (*"Your transactions and original alerts are encrypted and stored only on this phone. Non-transaction messages are discarded after processing. No cloud sync or tracking."*).
+   - Destructive **`Erase All Local Data`** button (`vermilion` text & border on `vermilionSoft` fill), safely disabled while model/import work runs.
+6. **`ADVANCED`**:
+   - *Android:* Single navigation row **`Diagnostics & Processing ›`** pushing the dedicated `DiagnosticsScreen` (`settings/diagnostics`, keeping the Settings tab highlighted) containing:
+     - `SLM PROCESSING`: `Use GBNF grammar` + `Strict span coordinate check`.
+     - `PERMISSIONS & LISTENER HEALTH`: full permission matrix, alert listener status, sensitive redactions counter + `Clear`, `App settings`.
+     - `DEVICE HARDWARE`: RAM, GPU, CPU, SoC, Storage, Fits model.
+     - `LLAMA ENGINE`: Status, queue depth, active owner, artifact info, `Download` / `Load` / `Unload`.
    - *iOS:* `Local Inbox Diagnostics` counts (`Waiting`, `Needs review`, `Imported`, `Rejected safely`, `Duplicates`).
-7. **About:** App name, version, and local-first summary.
+7. **Quiet Footer:** Centered muted version label `StillCent · v$versionName`.
 
 ---
 
@@ -231,3 +260,5 @@ All 5 Rams Counterbalance phases plus `stillcent.alert-pipeline/2` and currency-
   - Android & iOS: Monotonic Newest-First day-bounded Vertical Timeline with overlapping `HH:MM` nodes, unified Search/Direction/Account filter bar, Manual Entry, Verified Ledger Receipt (`SOURCE ALERT · LOCAL EVIDENCE` / `LINKED SOURCES`), and unified 4-field tap-word Grounded Editor (`Counterparty`, `Amount`, `Direction` + fallback switch, `Account`) for Review & Edit.
 - **Phase 5 — Settings Redesign, Multi-Channel Capture & Currency-Aware Bank SMS**
   - Android & iOS: 7-group Rams Counterbalance Settings, multi-channel App Notifications + optional Bank SMS (`stillcent.alert-pipeline/2`), 3-mode Alert processing (`Manual | Daily | Instant`), currency-aware Bank SMS smart defaults (11 SMS-heavy vs 22 global currencies), and always-visible Settings Bank SMS toggle.
+- **Phase 6 — Consumer UX Overhaul (Option A Progressive Disclosure)**
+  - Android: Consumer-first copy across Onboarding (3 privacy points, localized currency labels), Home (conditional `Sync` button, max 1 operational strip, no duplicate review card, Day-1 Get Started card, tappable Monthly Statement filter jumps), `Syncing Alerts` (expanded `LIVE OUTPUT`), Amount-First Quick Add (editable Date & Time), `Receipt` + dedicated `Processing Details` Audit Inspector (`DecisionTraceTimeline` restyled to Direction B), `Confirm Transaction` / `QUICK CHECK`, and streamlined Settings + dedicated `Diagnostics & Processing` screen (`settings/diagnostics`).
