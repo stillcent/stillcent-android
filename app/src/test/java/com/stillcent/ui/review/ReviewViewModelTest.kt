@@ -47,16 +47,6 @@ class ReviewViewModelTest {
     }
 
     @Test
-    fun `formatReviewAmount displays minor units according to currency scale`() {
-        assertEquals("Amount: INR 125.00", formatReviewAmount(12_500, "INR"))
-        assertEquals("Amount: INR 0.01", formatReviewAmount(1, "inr"))
-        assertEquals("Amount: JPY 1500", formatReviewAmount(1_500, "JPY"))
-        assertEquals("Amount: USD 42.50", formatReviewAmount(4_250, "USD"))
-        assertEquals("Amount: Unassigned", formatReviewAmount(null, "INR"))
-        assertEquals("Amount: Unassigned", formatReviewAmount(100, "ZZZ"))
-    }
-
-    @Test
     fun `loadInbox and loadDetails surface data and sanitize repository errors`() =
         runTest(testDispatcher) {
             val repository = mockk<SmsReviewRepository>(relaxed = true)
@@ -202,7 +192,6 @@ class ReviewViewModelTest {
             val details = mockDetails("review-retry", revision = 3L)
             coEvery { repository.details("review-retry") } returns details
             coEvery { repository.resolve(any(), any()) } returns mockk(relaxed = true)
-            coEvery { repository.openCases() } returns emptyList()
 
             val model = ReviewViewModel(repository, pipelineService)
             model.loadDetails("review-retry")
@@ -238,7 +227,6 @@ class ReviewViewModelTest {
             val repository = mockk<SmsReviewRepository>(relaxed = true)
             val details = mockDetails("review-confirm", revision = 4L)
             coEvery { repository.details("review-confirm") } returns details
-            coEvery { repository.openCases() } returns emptyList()
             val commandSlot = slot<SmsReviewCommand>()
             coEvery { repository.resolve(capture(commandSlot), any()) } returns mockk(relaxed = true)
 

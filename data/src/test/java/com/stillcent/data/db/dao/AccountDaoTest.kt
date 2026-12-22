@@ -37,7 +37,7 @@ class AccountDaoTest {
     }
 
     @Test
-    fun `insert, lookup by id, name, and name-plus-bank work accurately`() = runBlocking {
+    fun `insert, lookup by id, and name-plus-bank work accurately`() = runBlocking {
         val account = AccountEntity(
             id = "acct-1",
             name = "A/c XX6254",
@@ -50,9 +50,6 @@ class AccountDaoTest {
         assertNotNull(byId)
         assertEquals("A/c XX6254", byId.name)
         assertEquals("Synthetic Bank", byId.bank)
-
-        assertEquals("Synthetic Bank", dao.findByName("A/c XX6254")?.bank)
-        assertNull(dao.findByName("nonexistent"))
 
         assertNotNull(dao.findByNameAndBank("A/c XX6254", "Synthetic Bank"))
         assertNull(dao.findByNameAndBank("A/c XX6254", "Other Bank"))

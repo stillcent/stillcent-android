@@ -30,18 +30,21 @@ class PackagedSmsContractTest {
         )
         assertTrue(SmsContractAssets.readExtractorPrompt(assets).isNotBlank())
         assertTrue(SmsContractAssets.readExtractorGrammar(assets).contains("root ::="))
+        fun readProfileJson(relativePath: String): String {
+            val fullPath = "${SmsContractAssets.ASSET_ROOT}/$relativePath"
+            val bytes = assets.open(fullPath).use { it.readBytes() }
+            assertTrue("CRLF line ending detected in contract asset: $fullPath", bytes.none { it == '\r'.code.toByte() })
+            return bytes.toString(Charsets.UTF_8)
+        }
         val validationProfile = JSONObject(
-            SmsContractAssets.readProfileJson(
-                assets,
-                SmsContractAssets.EXTRACTOR_VALIDATION_PROFILE_PATH
-            )
+            readProfileJson(SmsContractAssets.EXTRACTOR_VALIDATION_PROFILE_PATH)
         )
         assertFalse(
             validationProfile.getJSONObject("span_coordinates")
                 .getBoolean("strict_coordinates_default")
         )
         val configSchema = JSONObject(
-            SmsContractAssets.readProfileJson(assets, "schemas/processing-config.schema.json")
+            readProfileJson("schemas/processing-config.schema.json")
         )
         assertTrue(
             configSchema.getJSONObject("properties")

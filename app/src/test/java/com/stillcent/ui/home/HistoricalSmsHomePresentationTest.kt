@@ -10,7 +10,6 @@ import com.stillcent.ui.onboarding.HistoricalSmsProcessingStage
 import com.stillcent.ui.onboarding.OnboardingSyncManager
 import com.stillcent.ui.onboarding.withoutHistoricalSmsActivity
 import com.stillcent.ui.smsprocessing.SmsProcessingTarget
-import com.stillcent.ui.smsprocessing.SmsSourcePreview
 import com.stillcent.ui.smsprocessing.historicalCacheLogs
 import com.stillcent.ui.smsprocessing.historicalParsedOutput
 import com.stillcent.ui.smsprocessing.toSmsTelemetryRuntimeFacts
@@ -270,48 +269,6 @@ class HistoricalSmsHomePresentationTest {
                 currentCandidateKey = null
             )
         )
-    }
-
-    @Test
-    fun `historical pipeline card wins over manual and gaps clear source`() {
-        val manual = HomeSyncState(
-            status = HomeSyncState.Status.SYNCING,
-            activeRunId = "manual-run",
-            queue = listOf(
-                SyncSmsItem(
-                    id = "manual-candidate",
-                    sender = "Manual bank",
-                    body = "Manual source",
-                    date = 1L,
-                    status = "syncing"
-                )
-            ),
-            currentIndex = 0
-        )
-
-        val historical = homePipelineCardModel(
-            manualState = manual,
-            manualStartPending = false,
-            historicalRunId = "history-run",
-            historicalActivity = activity(),
-            historicalCancelling = false,
-            historicalFinishing = false,
-            historicalPreparingModel = false
-        )
-        val gap = homePipelineCardModel(
-            manualState = manual,
-            manualStartPending = false,
-            historicalRunId = "history-run",
-            historicalActivity = null,
-            historicalCancelling = false,
-            historicalFinishing = false,
-            historicalPreparingModel = false
-        )
-
-        assertTrue(historical?.target is SmsProcessingTarget.Historical)
-        assertEquals("history-run", historical?.target?.runId)
-        assertEquals(SmsSourcePreview.Hidden, gap?.source)
-        assertEquals("history-run", gap?.target?.runId)
     }
 
     @Test

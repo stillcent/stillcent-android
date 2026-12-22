@@ -329,41 +329,7 @@ class OnboardingRunGenerationStoreTest {
     }
 
     @Test
-    fun `cleanup-only stale commands retire after the drain`() {
-        assertEquals(
-            12,
-            nextCleanupOnlyRetirementStartId(
-                currentRetirementStartId = 10,
-                deliveredStartId = 12,
-                workJobIsPresent = true,
-                workJobIsCompleted = true,
-                cleanupJobIsPresent = true,
-                cleanupJobIsCompleted = false
-            )
-        )
-        assertEquals(
-            null,
-            nextCleanupOnlyRetirementStartId(
-                currentRetirementStartId = null,
-                deliveredStartId = 12,
-                workJobIsPresent = true,
-                workJobIsCompleted = false,
-                cleanupJobIsPresent = true,
-                cleanupJobIsCompleted = false
-            )
-        )
-        assertEquals(
-            13,
-            nextCleanupOnlyRetirementStartId(
-                currentRetirementStartId = 12,
-                deliveredStartId = 13,
-                workJobIsPresent = true,
-                workJobIsCompleted = true,
-                cleanupJobIsPresent = false,
-                cleanupJobIsCompleted = false,
-                cancellationSettlementPending = true
-            )
-        )
+    fun `cancellation settlement keeps onboarding service alive until cleanup finishes`() {
         assertTrue(
             onboardingServiceWorkIsUnfinished(
                 workJobIsPresent = true,

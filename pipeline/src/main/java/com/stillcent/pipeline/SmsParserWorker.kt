@@ -101,14 +101,14 @@ class SmsParserWorker(
         // truncated heuristic scan. It was neither complete nor proof that
         // those messages were transactions, so retire any surviving copy and
         // never recreate it from the automatic worker.
-        SmsNotificationHelper.cancelLegacyUnsyncedSummaryNotification(
+        AlertNotificationHelper.cancelLegacyUnsyncedSummaryNotification(
             applicationContext
         )
         val ingestionRepository = entryPoint.smsIngestionRepository()
         val candidate = ingestionRepository.get(candidateKey)
         if (candidate == null) {
             cancelMissingCandidateNotification {
-                SmsNotificationHelper.cancelCandidateNotification(
+                AlertNotificationHelper.cancelCandidateNotification(
                     applicationContext,
                     candidateKey
                 )
@@ -207,7 +207,7 @@ class SmsParserWorker(
                             settlement ==
                             SmsCandidateRetrySettlement.RELEASED_FOR_RETRY
                         ) {
-                            SmsNotificationHelper.cancelCandidateNotification(
+                            AlertNotificationHelper.cancelCandidateNotification(
                                 applicationContext,
                                 claimed.candidateKey
                             )
@@ -216,7 +216,7 @@ class SmsParserWorker(
                                 ingestionRepository = ingestionRepository,
                                 candidateKey = claimed.candidateKey
                             ) {
-                                SmsNotificationHelper.cancelCandidateNotification(
+                                AlertNotificationHelper.cancelCandidateNotification(
                                     applicationContext,
                                     claimed.candidateKey
                                 )
@@ -229,7 +229,7 @@ class SmsParserWorker(
                                 candidateKey = claimed.candidateKey,
                                 claimToken = claimToken
                             ) {
-                                SmsNotificationHelper.cancelCandidateNotification(
+                                AlertNotificationHelper.cancelCandidateNotification(
                                     applicationContext,
                                     claimed.candidateKey
                                 )
@@ -311,7 +311,7 @@ class SmsParserWorker(
         automaticActivity?.filtering()
 
         automaticActivity?.loadingModel()
-        SmsNotificationHelper.showProcessingNotification(
+        AlertNotificationHelper.showProcessingNotification(
             applicationContext,
             candidate.candidateKey,
             "Preparing on-device processing..."
@@ -321,7 +321,7 @@ class SmsParserWorker(
         // Both the preference and durable claim must still be valid before
         // the coordinator can make a terminal storage decision.
         if (!isOnboardingCompleteForSmsWork(preferences)) {
-            SmsNotificationHelper.cancelCandidateNotification(
+            AlertNotificationHelper.cancelCandidateNotification(
                 applicationContext,
                 candidate.candidateKey
             )
@@ -335,7 +335,7 @@ class SmsParserWorker(
                 ingestionRepository = ingestionRepository,
                 candidateKey = candidate.candidateKey
             ) {
-                SmsNotificationHelper.cancelCandidateNotification(
+                AlertNotificationHelper.cancelCandidateNotification(
                     applicationContext,
                     candidate.candidateKey
                 )
@@ -343,7 +343,7 @@ class SmsParserWorker(
             return Result.success()
         }
 
-        SmsNotificationHelper.showProcessingNotification(
+        AlertNotificationHelper.showProcessingNotification(
             applicationContext,
             candidate.candidateKey,
             "Analyzing transaction content..."
@@ -375,7 +375,7 @@ class SmsParserWorker(
                     applyExactTerminalNotification(
                         settledOwnedClaim = discarded,
                         onOwned = {
-                            SmsNotificationHelper.showSuccessNotification(
+                            AlertNotificationHelper.showSuccessNotification(
                                 applicationContext,
                                 candidate.candidateKey,
                                 newlyInserted
@@ -386,7 +386,7 @@ class SmsParserWorker(
                                 ingestionRepository = ingestionRepository,
                                 candidateKey = candidate.candidateKey
                             ) {
-                                SmsNotificationHelper.cancelCandidateNotification(
+                                AlertNotificationHelper.cancelCandidateNotification(
                                     applicationContext,
                                     candidate.candidateKey
                                 )
@@ -412,7 +412,7 @@ class SmsParserWorker(
                         onOwned = {
                             when (skippedCandidateNotificationAction(processing.reason)) {
                                 SkippedCandidateNotificationAction.SHOW_RETAINED_FOR_REVIEW -> {
-                                    SmsNotificationHelper.showFailureNotification(
+                                    AlertNotificationHelper.showFailureNotification(
                                         applicationContext,
                                         candidate.candidateKey,
                                         "Saved locally for review; no transaction was added."
@@ -421,7 +421,7 @@ class SmsParserWorker(
                                 SkippedCandidateNotificationAction.CANCEL_SILENTLY -> {
                                     // Stay silent on non-transactional/rejected SMS in Instant mode,
                                     // clearing any in-progress notification without posting "SMS Skipped".
-                                    SmsNotificationHelper.cancelCandidateNotification(
+                                    AlertNotificationHelper.cancelCandidateNotification(
                                         applicationContext,
                                         candidate.candidateKey
                                     )
@@ -433,7 +433,7 @@ class SmsParserWorker(
                                 ingestionRepository = ingestionRepository,
                                 candidateKey = candidate.candidateKey
                             ) {
-                                SmsNotificationHelper.cancelCandidateNotification(
+                                AlertNotificationHelper.cancelCandidateNotification(
                                     applicationContext,
                                     candidate.candidateKey
                                 )
@@ -465,7 +465,7 @@ class SmsParserWorker(
                         automaticProcessingPreferences = automaticProcessingPreferences,
                         ingestionRepository = ingestionRepository
                     )
-                    SmsNotificationHelper.showFailureNotification(
+                    AlertNotificationHelper.showFailureNotification(
                         applicationContext,
                         candidate.candidateKey,
                         "Choose a primary currency in StillCent Settings."
@@ -494,7 +494,7 @@ class SmsParserWorker(
                             claimToken = claimToken
                         )
                         if (discarded) {
-                            SmsNotificationHelper.showFailureNotification(
+                            AlertNotificationHelper.showFailureNotification(
                                 applicationContext,
                                 candidate.candidateKey,
                                 "This alert could not be safely interpreted."
@@ -504,7 +504,7 @@ class SmsParserWorker(
                                 ingestionRepository = ingestionRepository,
                                 candidateKey = candidate.candidateKey
                             ) {
-                                SmsNotificationHelper.cancelCandidateNotification(
+                                AlertNotificationHelper.cancelCandidateNotification(
                                     applicationContext,
                                     candidate.candidateKey
                                 )
@@ -535,7 +535,7 @@ class SmsParserWorker(
                 error = error
             )
             if (preserved) {
-                SmsNotificationHelper.showFailureNotification(
+                AlertNotificationHelper.showFailureNotification(
                     applicationContext,
                     candidate.candidateKey,
                     "Processing paused. The alert remains encrypted for recovery."
@@ -545,7 +545,7 @@ class SmsParserWorker(
                     ingestionRepository = ingestionRepository,
                     candidateKey = candidate.candidateKey
                 ) {
-                    SmsNotificationHelper.cancelCandidateNotification(
+                    AlertNotificationHelper.cancelCandidateNotification(
                         applicationContext,
                         candidate.candidateKey
                     )
@@ -576,13 +576,13 @@ class SmsParserWorker(
                             retryMode ==
                             SmsCandidateRetryMode.UNTIL_MODEL_PREPARED
                         ) {
-                            SmsNotificationHelper
+                            AlertNotificationHelper
                                 .showWaitingForModelNotification(
                                     applicationContext,
                                     candidate.candidateKey
                                 )
                         } else {
-                            SmsNotificationHelper.showRetryNotification(
+                            AlertNotificationHelper.showRetryNotification(
                                 applicationContext,
                                 candidate.candidateKey
                             )
@@ -603,7 +603,7 @@ class SmsParserWorker(
                         candidateKey = candidate.candidateKey,
                         claimToken = claimToken
                     ) {
-                        SmsNotificationHelper.cancelCandidateNotification(
+                        AlertNotificationHelper.cancelCandidateNotification(
                             applicationContext,
                             candidate.candidateKey
                         )
@@ -626,7 +626,7 @@ class SmsParserWorker(
                     ingestionRepository = ingestionRepository,
                     candidateKey = candidate.candidateKey
                 ) {
-                    SmsNotificationHelper.cancelCandidateNotification(
+                    AlertNotificationHelper.cancelCandidateNotification(
                         applicationContext,
                         candidate.candidateKey
                     )
@@ -907,7 +907,7 @@ internal fun SmsCandidateClaimDecision.AutomaticDisabled
         candidateKey: String
     ) {
         if (discardedCandidate) {
-            SmsNotificationHelper.cancelCandidateNotification(
+            AlertNotificationHelper.cancelCandidateNotification(
                 context = context,
                 candidateKey = candidateKey
             )
@@ -996,27 +996,6 @@ internal suspend fun cancelNotificationAfterRetrySettlementFailure(
     }
     cancel()
     return true
-}
-
-/**
- * Settlement failures must not strand an ongoing notification. Cleanup runs
- * outside cancellation, while the original settlement failure remains the
- * observable error and any cleanup failure is retained only as suppressed.
- */
-internal suspend fun <T> withNotificationCleanupOnSettlementFailure(
-    settle: suspend () -> T,
-    cleanup: suspend () -> Unit
-): T = try {
-    settle()
-} catch (settlementFailure: Throwable) {
-    try {
-        withContext(NonCancellable) {
-            cleanup()
-        }
-    } catch (cleanupFailure: Throwable) {
-        settlementFailure.addSuppressed(cleanupFailure)
-    }
-    throw settlementFailure
 }
 
 /** Process-death recovery for work whose durable evidence is already gone. */

@@ -122,12 +122,8 @@ import com.stillcent.ui.review.UnifiedGroundedEditorSheet
 import com.stillcent.ui.smsprocessing.HomeLiveEngineStrip
 import com.stillcent.ui.transactions.VerifiedLedgerReceiptSheet
 import com.stillcent.ui.smsprocessing.LiveEngineActiveSummary
-import com.stillcent.ui.smsprocessing.SmsPipelineCardUiModel
 import com.stillcent.ui.smsprocessing.SmsProcessingTarget
-import com.stillcent.ui.smsprocessing.activeSmsPipelineItem
-import com.stillcent.ui.smsprocessing.historicalSmsPipelineGapUiModel
 import com.stillcent.ui.smsprocessing.ownsManualProcessingTarget
-import com.stillcent.ui.smsprocessing.toSmsPipelineCardUiModel
 import com.stillcent.ui.theme.AppTypography
 import com.stillcent.ui.theme.DirectionBRadii
 import com.stillcent.ui.theme.StillCentTheme
@@ -139,79 +135,6 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
-
-internal sealed interface HomeSheetTarget {
-    data object Queue : HomeSheetTarget
-
-    data class Manual(
-        val processingTarget: SmsProcessingTarget,
-        val returnToQueue: Boolean = false
-    ) : HomeSheetTarget
-
-    data class Historical(
-        val processingTarget: SmsProcessingTarget.Historical
-    ) : HomeSheetTarget
-
-    data class Automatic(
-        val processingTarget: SmsProcessingTarget.Automatic
-    ) : HomeSheetTarget
-}
-
-internal fun SmsProcessingTarget.toHomeSheetTarget(): HomeSheetTarget = when (this) {
-    is SmsProcessingTarget.Automatic -> HomeSheetTarget.Automatic(this)
-    is SmsProcessingTarget.Historical -> HomeSheetTarget.Historical(this)
-    is SmsProcessingTarget.ManualRecent,
-    is SmsProcessingTarget.ManualResult -> HomeSheetTarget.Manual(this)
-}
-
-internal fun homePipelineCardModel(
-    manualState: HomeSyncState,
-    manualStartPending: Boolean,
-    historicalRunId: String?,
-    historicalActivity: HistoricalSmsProcessingActivity?,
-    historicalCancelling: Boolean,
-    historicalFinishing: Boolean,
-    historicalPreparingModel: Boolean
-): SmsPipelineCardUiModel? {
-    if (historicalRunId != null && !historicalPreparingModel) {
-        return historicalActivity?.toSmsPipelineCardUiModel(
-            runId = historicalRunId,
-            isCancelling = historicalCancelling,
-            isFinishing = historicalFinishing
-        ) ?: historicalSmsPipelineGapUiModel(
-            runId = historicalRunId,
-            isCancelling = historicalCancelling,
-            isFinishing = historicalFinishing
-        )
-    }
-    return manualState.toSmsPipelineCardUiModel(
-        startPending = manualStartPending
-    )
-}
-
-internal fun homePipelineCardModels(
-    userInitiatedCard: SmsPipelineCardUiModel?,
-    automaticActivity: AutomaticSmsProcessingActivity?
-): List<SmsPipelineCardUiModel> = buildList {
-    userInitiatedCard?.let(::add)
-    automaticActivity?.toSmsPipelineCardUiModel()?.let(::add)
-}
-
-internal fun manualQueueItemTarget(
-    state: HomeSyncState,
-    item: SyncSmsItem
-): SmsProcessingTarget = if (
-    state.activeRunId != null &&
-    state.activeSmsPipelineItem()?.id == item.id &&
-    state.status in setOf(
-        HomeSyncState.Status.SYNCING,
-        HomeSyncState.Status.CANCELLING
-    )
-) {
-    SmsProcessingTarget.ManualRecent(state.activeRunId, item.id)
-} else {
-    SmsProcessingTarget.ManualResult(item.id)
-}
 
 /**
  * Returns `true` only when a genuine blocking setup or attention condition
@@ -1304,12 +1227,6 @@ internal fun manualTelemetryTargetIsCurrent(
     is SmsProcessingTarget.Historical -> false
 }
 
-internal fun automaticTelemetryTargetIsCurrent(
-    requestedTarget: SmsProcessingTarget.Automatic,
-    currentOwner: AutomaticSmsProcessingOwner?
-): Boolean = currentOwner?.candidateKey == requestedTarget.candidateKey &&
-    currentOwner.claimToken == requestedTarget.claimToken
-
 @Composable
 internal fun PrimaryCurrencyConfirmationBanner(
     selectedCurrency: String,
@@ -1615,145 +1532,6 @@ private fun SetupImportCard(
  * Retained in Rams Counterbalance styling for manual queue launcher compatibility and
  * existing Compose UI tests.
  */
-@Composable
-fun RecentSmsScanLauncher(
-    syncState: HomeSyncState,
-    onStartSync: () -> Unit,
-    onOpenQueue: () -> Unit,
-    onCheckForUnsynced: () -> Unit
-) {
-    if (
-        syncState.status !in setOf(
-            HomeSyncState.Status.IDLE,
-            HomeSyncState.Status.DONE
-        )
-    ) return
-
-    val colors = StillCentTheme.colors
-    val pendingCount = syncState.queue.count { it.status == "pending" }
-    val hasQueue = syncState.queue.isNotEmpty()
-
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp),
-        shape = RoundedCornerShape(DirectionBRadii.card),
-        color = colors.surface,
-        border = BorderStroke(DirectionBRadii.hairline, colors.rule),
-        tonalElevation = 0.dp,
-        shadowElevation = 0.dp
-    ) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .background(colors.surfaceRecessed, CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = if (pendingCount > 0) {
-                            Icons.Rounded.MarkEmailUnread
-                        } else {
-                            Icons.Default.Refresh
-                        },
-                        contentDescription = null,
-                        tint = colors.inkPrimary,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "MANUAL SMS SCAN",
-                        color = colors.inkMuted,
-                        style = AppTypography.eyebrow
-                    )
-                    Text(
-                        text = if (pendingCount > 0) {
-                            "$pendingCount eligible " +
-                                if (pendingCount == 1) "message is ready" else "messages are ready"
-                        } else {
-                            "Check for recent eligible alerts"
-                        },
-                        color = colors.inkPrimary,
-                        style = AppTypography.bodyMediumBold
-                    )
-                    Text(
-                        text = if (pendingCount > 0) {
-                            "Review the queue or process it entirely on this device."
-                        } else {
-                            "Look for recent messages that have not been processed yet."
-                        },
-                        color = colors.inkMuted,
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                }
-            }
-
-            if (hasQueue) {
-                OutlinedButton(
-                    onClick = onOpenQueue,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp),
-                    shape = RoundedCornerShape(DirectionBRadii.row),
-                    border = BorderStroke(DirectionBRadii.hairline, colors.ruleStrong),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.inkPrimary)
-                ) {
-                    Text("Review queue")
-                }
-            }
-            if (pendingCount > 0) {
-                Button(
-                    onClick = onStartSync,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp),
-                    shape = RoundedCornerShape(DirectionBRadii.row),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = colors.inkPrimary,
-                        contentColor = colors.canvas
-                    )
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.PlayArrow,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Process messages")
-                }
-            } else {
-                Button(
-                    onClick = onCheckForUnsynced,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp),
-                    shape = RoundedCornerShape(DirectionBRadii.row),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = colors.inkPrimary,
-                        contentColor = colors.canvas
-                    )
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Refresh,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Scan recent messages")
-                }
-            }
-        }
-    }
-}
-
 private fun getAccountShortLabel(label: String?): String {
     if (label.isNullOrBlank()) return "Unassigned"
     val parts = label.trim().split(Regex("\\s+"))
@@ -1778,51 +1556,6 @@ internal fun resolveHomeSyncTapAction(hasActiveLiveSummary: Boolean): HomeSyncTa
     } else {
         HomeSyncTapAction.START_SYNC
     }
-
-internal fun selectedPeriodEmptyMessage(
-    selectedPeriod: String,
-    totalTransactionCount: Int,
-    setupStatus: SetupImportStatus,
-    setupFinishing: Boolean = false,
-    automaticProcessingEnabled: Boolean =
-        AutomaticProcessingPreferences.DEFAULT_ENABLED,
-    smsProcessingMode: SmsProcessingMode =
-        if (automaticProcessingEnabled) {
-            SmsProcessingMode.INSTANT
-        } else {
-            SmsProcessingMode.MANUAL
-        }
-): String {
-    if (totalTransactionCount > 0) {
-        return "No spending transactions in the selected ${selectedPeriod.lowercase()} period"
-    }
-    if (setupFinishing) {
-        return "No transactions yet. Finishing local setup; the setup card shows current progress."
-    }
-    return when (setupStatus) {
-        SetupImportStatus.PERMISSION_NEEDED ->
-            "SMS access is off. Restore it to discover transaction alerts."
-        SetupImportStatus.NOT_STARTED,
-        SetupImportStatus.DOWNLOADING,
-        SetupImportStatus.SCANNING,
-        SetupImportStatus.PROCESSING,
-        SetupImportStatus.PAUSED ->
-            "No transactions yet. The setup card shows what remains."
-        SetupImportStatus.FAILED ->
-            "No transactions were saved. The setup card explains what needs attention."
-        SetupImportStatus.READY_NO_HISTORY ->
-            when (smsProcessingMode) {
-                SmsProcessingMode.INSTANT ->
-                    "No eligible transaction history was found. The next eligible alert will appear here."
-                SmsProcessingMode.DAILY_PROMPT ->
-                    "No eligible transaction history was found. StillCent will prompt you daily when new eligible alerts arrive, or you can tap Sync on Home."
-                SmsProcessingMode.MANUAL ->
-                    "No eligible transaction history was found. StillCent will not process new alerts automatically; scan manually or turn automatic alert processing on."
-            }
-        SetupImportStatus.READY ->
-            "No saved spending transactions in this period."
-    }
-}
 
 @Composable
 fun ModelUpgradeBanner(

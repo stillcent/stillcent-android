@@ -54,22 +54,6 @@ import com.stillcent.ui.transactions.withLedgerEditAdmission
 import java.util.Calendar
 import javax.inject.Inject
 
-data class PeriodCurrencyTotal(
-    val currencyCode: String,
-    val amount: Double,
-    val txnCount: Int
-)
-
-data class PeriodData(
-    val amount: Double = 0.0,
-    val currencyCode: String = "INR",
-    val txnCount: Int = 0,
-    val deltaDir: String = "same", // "less" | "more" | "same"
-    val deltaLabel: String = "No spending in either period",
-    val recent: List<Transaction> = emptyList(),
-    val secondaryCurrencies: List<PeriodCurrencyTotal> = emptyList()
-)
-
 data class ModelUpgradeRecommendation(
     val isUpgradeAvailable: Boolean = false,
     val recommendedSlm: SlmTier? = null,
@@ -88,8 +72,6 @@ data class ModelUpgradeRecommendation(
 )
 
 data class HomeUiState(
-    val selectedPeriod: String = "Day", // "Day" | "Week" | "Month"
-    val periodData: Map<String, PeriodData> = emptyMap(),
     val totalTransactionCount: Int = 0,
     val syncState: HomeSyncState = HomeSyncState(),
     val modelDownloadState: ModelDownloader.DownloadState = ModelDownloader.DownloadState(),
@@ -413,10 +395,6 @@ internal fun manualSmsOperationIsRunning(
             HomeSyncState.Status.CANCELLING
         )
 
-internal fun HomeSyncState.ownsManualStopTarget(
-    expectedRunId: String
-): Boolean = expectedRunId.isNotBlank() && activeRunId == expectedRunId
-
 @HiltViewModel
 class HomeViewModel private constructor(
     @ApplicationContext private val context: Context,
@@ -538,8 +516,6 @@ class HomeViewModel private constructor(
         unusedMarker = true
     )
 
-    private val _selectedPeriod = MutableStateFlow("Day")
-    val selectedPeriod: StateFlow<String> = _selectedPeriod.asStateFlow()
     private val _selectedUpgradeCurrency = MutableStateFlow(
         processingConfigurationRepository.confirmedPrimaryCurrency() ?: "INR"
     )
@@ -635,7 +611,6 @@ class HomeViewModel private constructor(
 
     val uiState: StateFlow<HomeUiState> = combine(
         transactionRepository.getAllByDateDesc(),
-        _selectedPeriod,
         manualSyncUiState,
         modelDownloader.state,
         onboardingUiState,
@@ -653,29 +628,27 @@ class HomeViewModel private constructor(
     ) { flows ->
         @Suppress("UNCHECKED_CAST")
         val txs = flows[0] as List<Transaction>
-        val period = flows[1] as String
-        val syncState = flows[2] as HomeSyncState
-        val downloadState = flows[3] as ModelDownloader.DownloadState
-        val onboardingSyncState = flows[4] as OnboardingSyncManager.OnboardingSyncState
+        val syncState = flows[1] as HomeSyncState
+        val downloadState = flows[2] as ModelDownloader.DownloadState
+        val onboardingSyncState = flows[3] as OnboardingSyncManager.OnboardingSyncState
         @Suppress("UNCHECKED_CAST")
-        val dismissedTierIds = flows[5] as Set<String>
-        val setupImportState = flows[6] as SetupImportState
-        val smsProcessingMode = flows[7] as SmsProcessingMode
+        val dismissedTierIds = flows[4] as Set<String>
+        val setupImportState = flows[5] as SetupImportState
+        val smsProcessingMode = flows[6] as SmsProcessingMode
         val automaticProcessingEnabled =
             smsProcessingMode == SmsProcessingMode.INSTANT
-        val appFlowState = flows[8] as SlmAppFlowState
+        val appFlowState = flows[7] as SlmAppFlowState
         val manualOperationStartPending =
-            (flows[9] as ManualOperationReservation?) != null
-        val confirmedPrimary = flows[10] as String?
+            (flows[8] as ManualOperationReservation?) != null
+        val confirmedPrimary = flows[9] as String?
         @Suppress("UNCHECKED_CAST")
-        val openReviews = flows[11] as List<*>
-        val pendingAlertCount = flows[12] as Int
-        val selectedUpgradeCurrency = flows[13] as String
-        val primaryCurrencyError = flows[14] as String?
-        val hmInputs = flows[15] as HeatmapViewInputs
+        val openReviews = flows[10] as List<*>
+        val pendingAlertCount = flows[11] as Int
+        val selectedUpgradeCurrency = flows[12] as String
+        val primaryCurrencyError = flows[13] as String?
+        val hmInputs = flows[14] as HeatmapViewInputs
 
         val primaryCurrency = CurrencyFormatter.normalizeCode(confirmedPrimary, "INR")
-        val periodDataMap = buildHomePeriodData(txs, primaryCurrency)
         val device = deviceCapabilities.assessDevice()
         val currentSlm = resolveActiveSlmTier(context, modelStorage.modelDirectory, device)
         val allowDebugOverride = allowDebugEmulatorModelUpgrade(context)
@@ -773,8 +746,6 @@ class HomeViewModel private constructor(
             )
         }
         HomeUiState(
-            selectedPeriod = period,
-            periodData = periodDataMap,
             totalTransactionCount = txs.size,
             syncState = syncState,
             modelDownloadState = downloadState,
@@ -850,10 +821,6 @@ class HomeViewModel private constructor(
                     }
                 }
         }
-    }
-
-    fun selectPeriod(period: String) {
-        _selectedPeriod.value = period
     }
 
     fun selectHeatmapMode(mode: HeatmapMode) {
@@ -1070,64 +1037,6 @@ class HomeViewModel private constructor(
                 _primaryCurrencyError.value =
                     "Primary currency could not be saved locally."
             }
-        }
-    }
-
-    fun checkForUnsynced() {
-        val reservationId = syncManager.withSmsOperationStartBoundary {
-            if (
-                onboardingSyncManager.syncState.value.isRunning ||
-                manualSmsOperationIsRunning(
-                    state = syncManager.syncState.value,
-                    startPending =
-                        syncManager.manualOperationReservation.value != null
-                ) ||
-                !manualRecentSyncAvailable(
-                    setupImportStore.state.value.status
-                )
-            ) {
-                null
-            } else if (
-                alertSourcePreferences?.bankSmsEnabled?.value != false &&
-                !smsRepository.hasPermissions()
-            ) {
-                setupImportStore.reconcilePermission(granted = false)
-                null
-            } else {
-                syncManager.tryReserveRecentScan()
-            }
-        }
-        if (reservationId == null) return
-
-        viewModelScope.launch {
-            try {
-                syncManager.checkForUnsyncedSms()
-            } finally {
-                syncManager.releaseManualOperationReservation(reservationId)
-            }
-            val scanState = syncManager.syncState.value
-            val pendingCount = scanState.queue.count { it.status == "pending" }
-            val toastMsg = when (scanState.recentScanOutcome) {
-                HomeSyncState.RecentScanOutcome.FAILED ->
-                    scanState.scanError ?: "The recent SMS scan failed."
-                HomeSyncState.RecentScanOutcome.PERMISSION_NEEDED ->
-                    "Restore SMS access to scan recent alerts."
-                HomeSyncState.RecentScanOutcome.SUCCESS ->
-                    if (pendingCount > 0) {
-                        "Found $pendingCount eligible message" +
-                            if (pendingCount == 1) {
-                                " ready to process."
-                            } else {
-                                "s ready to process."
-                            }
-                    } else {
-                        "No new eligible alerts were found in this recent scan."
-                    }
-                HomeSyncState.RecentScanOutcome.NOT_RUN ->
-                    scanState.scanError
-                        ?: "The recent SMS scan did not start."
-            }
-            android.widget.Toast.makeText(context, toastMsg, android.widget.Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -1501,47 +1410,6 @@ class HomeViewModel private constructor(
         )
     }
 
-    fun getFilterLogs(item: SyncSmsItem): List<String> {
-        if (!item.hasDiagnosticSourceEvidence()) {
-            return listOf(SOURCE_EVIDENCE_UNAVAILABLE)
-        }
-        return prefilterDiagnosticLogs(item.body)
-    }
-
-    fun getHistoricalFilterLogs(
-        activity: HistoricalSmsProcessingActivity
-    ): List<String> = prefilterDiagnosticLogs(activity.body)
-
-    fun getAutomaticFilterLogs(
-        activity: AutomaticSmsProcessingActivity
-    ): List<String> = prefilterDiagnosticLogs(activity.body)
-
-    private fun prefilterDiagnosticLogs(body: String): List<String> {
-        val result = SmsPrefilter.evaluate(body)
-        return listOf(
-            "Policy: ${SmsPrefilter.POLICY_ID}",
-            "Decision: ${result.decision.wireValue} (${result.traceReasonCode})"
-        )
-    }
-
-    fun getHistoricalPromptContent(
-        @Suppress("UNUSED_PARAMETER") activity: HistoricalSmsProcessingActivity
-    ): String = DECISION_TRACE_MESSAGE
-
-    fun getAutomaticPromptContent(
-        @Suppress("UNUSED_PARAMETER") activity: AutomaticSmsProcessingActivity
-    ): String = DECISION_TRACE_MESSAGE
-
-    fun getKvCacheLogs(item: SyncSmsItem): List<String> {
-        if (!item.hasDiagnosticSourceEvidence()) {
-            return listOf(SOURCE_EVIDENCE_UNAVAILABLE)
-        }
-        return listOf(
-            "KV cache telemetry is captured from the exact runtime request.",
-            "Historical transactions do not currently persist cache-hit diagnostics."
-        )
-    }
-
     fun getSlmPrompt(item: SyncSmsItem): String {
         if (!item.hasDiagnosticSourceEvidence()) {
             return SOURCE_EVIDENCE_UNAVAILABLE
@@ -1585,109 +1453,6 @@ internal fun unfinishedModelUpgradeTarget(
         state.runPurpose == OnboardingSyncManager.RunPurpose.MODEL_UPGRADE &&
             state.step != OnboardingStep.COMPLETED
     }
-
-internal fun buildHomePeriodData(
-    txs: List<Transaction>,
-    primaryCurrency: String,
-    nowMillis: Long = System.currentTimeMillis()
-): Map<String, PeriodData> {
-    val normalizedPrimary = CurrencyFormatter.normalizeCode(primaryCurrency, "INR")
-
-    fun buildForWindow(
-        currentStart: Long,
-        previousStart: Long,
-        previousEnd: Long,
-        previousLabel: String
-    ): PeriodData {
-        val currentDebits = txs.filter {
-            it.date >= currentStart && it.type == TransactionType.DEBIT
-        }
-        val previousDebits = txs.filter {
-            it.date in previousStart..previousEnd && it.type == TransactionType.DEBIT
-        }
-        val groupedCurrent = currentDebits.groupBy {
-            CurrencyFormatter.normalizeCode(it.currencyCode, normalizedPrimary)
-        }
-        val sortedTotals = groupedCurrent.entries
-            .map { (code, list) ->
-                PeriodCurrencyTotal(
-                    currencyCode = code,
-                    amount = list.sumOf { it.amount },
-                    txnCount = list.size
-                )
-            }
-            .sortedWith(
-                compareByDescending<PeriodCurrencyTotal> { it.txnCount }
-                    .thenBy { it.currencyCode }
-            )
-        val hero = sortedTotals.firstOrNull { it.currencyCode == normalizedPrimary }
-            ?: sortedTotals.firstOrNull()
-            ?: PeriodCurrencyTotal(currencyCode = normalizedPrimary, amount = 0.0, txnCount = 0)
-        val secondary = sortedTotals.filter { it.currencyCode != hero.currencyCode }
-        val previousHeroAmount = previousDebits
-            .filter { CurrencyFormatter.normalizeCode(it.currencyCode, normalizedPrimary) == hero.currencyCode }
-            .sumOf { it.amount }
-        val comparison = spendingComparison(
-            currentAmount = hero.amount,
-            previousAmount = previousHeroAmount,
-            previousPeriodLabel = previousLabel,
-            currencyCode = hero.currencyCode
-        )
-        return PeriodData(
-            amount = hero.amount,
-            currencyCode = hero.currencyCode,
-            txnCount = currentDebits.size,
-            deltaDir = comparison.direction,
-            deltaLabel = comparison.label,
-            recent = currentDebits.take(5),
-            secondaryCurrencies = secondary
-        )
-    }
-
-    val dayCal = Calendar.getInstance().apply {
-        timeInMillis = nowMillis
-        set(Calendar.HOUR_OF_DAY, 0)
-        set(Calendar.MINUTE, 0)
-        set(Calendar.SECOND, 0)
-        set(Calendar.MILLISECOND, 0)
-    }
-    val todayStart = dayCal.timeInMillis
-    val yesterdayStart = todayStart - 24 * 60 * 60 * 1000L
-    val yesterdayEnd = todayStart - 1
-
-    val weekCal = Calendar.getInstance().apply {
-        timeInMillis = nowMillis
-        set(Calendar.HOUR_OF_DAY, 0)
-        set(Calendar.MINUTE, 0)
-        set(Calendar.SECOND, 0)
-        set(Calendar.MILLISECOND, 0)
-        val currentDayOfWeek = get(Calendar.DAY_OF_WEEK)
-        val daysDiff = if (currentDayOfWeek == Calendar.SUNDAY) -6 else Calendar.MONDAY - currentDayOfWeek
-        add(Calendar.DAY_OF_YEAR, daysDiff)
-    }
-    val thisWeekStart = weekCal.timeInMillis
-    val lastWeekStart = thisWeekStart - 7 * 24 * 60 * 60 * 1000L
-    val lastWeekEnd = thisWeekStart - 1
-
-    val monthCal = Calendar.getInstance().apply {
-        timeInMillis = nowMillis
-        set(Calendar.DAY_OF_MONTH, 1)
-        set(Calendar.HOUR_OF_DAY, 0)
-        set(Calendar.MINUTE, 0)
-        set(Calendar.SECOND, 0)
-        set(Calendar.MILLISECOND, 0)
-    }
-    val thisMonthStart = monthCal.timeInMillis
-    monthCal.add(Calendar.MONTH, -1)
-    val lastMonthStart = monthCal.timeInMillis
-    val lastMonthEnd = thisMonthStart - 1
-
-    return mapOf(
-        "Day" to buildForWindow(todayStart, yesterdayStart, yesterdayEnd, "yesterday"),
-        "Week" to buildForWindow(thisWeekStart, lastWeekStart, lastWeekEnd, "last week"),
-        "Month" to buildForWindow(thisMonthStart, lastMonthStart, lastMonthEnd, "last month")
-    )
-}
 
 internal data class SpendingComparison(
     val direction: String,

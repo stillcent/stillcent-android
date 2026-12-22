@@ -160,9 +160,6 @@ object SmsContractAssets {
     fun readExtractorGrammar(assetManager: AssetManager): String =
         readLfAssetText(assetManager, "$ASSET_ROOT/$GRAMMAR_PATH")
 
-    fun readProfileJson(assetManager: AssetManager, relativePath: String): String =
-        readLfAssetText(assetManager, "$ASSET_ROOT/$relativePath")
-
     private fun readLfAssetText(assetManager: AssetManager, fullPath: String): String =
         readLfAssetBytes(assetManager, fullPath).toString(Charsets.UTF_8)
 

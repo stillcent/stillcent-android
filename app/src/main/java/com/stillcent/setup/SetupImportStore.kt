@@ -49,14 +49,6 @@ class SetupImportStore private constructor(
     }
 
     /**
-     * Persists the shell unlock and initial setup state in one commit.
-     */
-    fun completeRequiredPermissions(): SetupImportState =
-        checkNotNull(tryCompleteRequiredPermissions()) {
-            "Local financial erase recovery must finish before unlocking the app"
-        }
-
-    /**
      * Atomically unlocks the shell only when no durable erase recovery owns it.
      */
     @Synchronized
@@ -298,33 +290,6 @@ class SetupImportStore private constructor(
             clearSelectedModel = true,
             clearPermissionRecoveryStatus = true,
             clearLocalFinancialEraseMarker = true
-        )
-        return next
-    }
-
-    /**
-     * Reset hook for the confirmed erase flow. The caller owns deletion of the
-     * encrypted ledger/model artifacts; this only resets setup metadata.
-     */
-    @Synchronized
-    fun resetForFirstRun(
-        retainedModelPrepared: Boolean = false,
-        nextRunGeneration: Long? = null,
-        clearSelectedModel: Boolean = false
-    ): SetupImportState {
-        require(nextRunGeneration == null || nextRunGeneration >= 0L) {
-            "Onboarding run generation must not be negative"
-        }
-        val next = initialState(permissionChecker()).copy(
-            modelDownloadConfirmed = retainedModelPrepared,
-            modelPrepared = retainedModelPrepared
-        )
-        persist(
-            state = next,
-            onboardingCompleted = false,
-            onboardingRunGeneration = nextRunGeneration,
-            clearSelectedModel = clearSelectedModel,
-            clearPermissionRecoveryStatus = true
         )
         return next
     }

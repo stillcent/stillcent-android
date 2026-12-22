@@ -146,32 +146,6 @@ class AutomaticProcessingPreferences @Inject constructor(
         }
 
     /**
-     * Persists OFF ([SmsProcessingMode.MANUAL]) and removes pending evidence
-     * while holding the same boundary used by scheduler admission and worker claim.
-     *
-     * The cleanup is non-cancellable once requested. If it fails, OFF remains
-     * durable and callers may retry cleanup before enabling again.
-     */
-    suspend fun disableAndCleanupPending(
-        cleanup: suspend () -> Int
-    ): Int = withContext(NonCancellable) {
-        consistencyBoundary.withLock {
-            persistModeLocked(SmsProcessingMode.MANUAL)
-            cleanup()
-        }
-    }
-
-    /**
-     * Retries pending cleanup while still OFF, then reopens instant intake atomically.
-     */
-    suspend fun enableAfterCleanupPending(
-        cleanup: suspend () -> Int
-    ): Int = setMode(
-        target = SmsProcessingMode.INSTANT,
-        cleanupPendingAutomatic = cleanup
-    )
-
-    /**
      * Resets SMS processing mode and daily prompt schedule back to defaults
      * ([DEFAULT_MODE] and [DEFAULT_DAILY_SCHEDULE]) under [consistencyBoundary],
      * clearing the persisted preference keys.

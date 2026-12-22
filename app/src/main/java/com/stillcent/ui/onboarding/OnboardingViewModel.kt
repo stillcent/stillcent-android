@@ -37,13 +37,7 @@ data class OnboardingUiState(
     val appNotificationsEnabled: Boolean = true,
     val notificationAccessGranted: Boolean = false,
     val bankSmsEnabled: Boolean = true
-) {
-    val isSmsHeavyCurrency: Boolean
-        get() = CurrencyScaleRegistry.isSmsHeavyCurrency(selectedPrimaryCurrency)
-
-    val isIndianCurrency: Boolean
-        get() = CurrencyScaleRegistry.isIndianCurrency(selectedPrimaryCurrency)
-}
+)
 
 @HiltViewModel
 class OnboardingViewModel private constructor(

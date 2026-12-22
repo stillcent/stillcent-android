@@ -146,11 +146,11 @@ class AutomaticProcessingPreferencesTest {
             val fixture = Fixture()
             val preferences = fixture.preferences
 
-            preferences.enableAfterCleanupPending { 0 }
+            preferences.setMode(SmsProcessingMode.INSTANT) { 0 }
             assertTrue(preferences.enabled.value)
             assertTrue(fixture.recreate().enabled.value)
 
-            preferences.disableAndCleanupPending { 0 }
+            preferences.setMode(SmsProcessingMode.MANUAL) { 0 }
             assertFalse(preferences.enabled.value)
             assertFalse(fixture.recreate().enabled.value)
         }
@@ -174,7 +174,7 @@ class AutomaticProcessingPreferencesTest {
             }
             claimStarted.await()
             val disable = launch {
-                fixture.preferences.disableAndCleanupPending {
+                fixture.preferences.setMode(SmsProcessingMode.MANUAL) {
                     cleanupStarted = true
                     1
                 }
@@ -212,7 +212,7 @@ class AutomaticProcessingPreferencesTest {
             }
             activityStarted.await()
 
-            fixture.preferences.disableAndCleanupPending { 0 }
+            fixture.preferences.setMode(SmsProcessingMode.MANUAL) { 0 }
 
             assertFalse(fixture.preferences.enabled.value)
             assertEquals("work-id", store.activity.value?.owner?.claimToken)
@@ -230,7 +230,7 @@ class AutomaticProcessingPreferencesTest {
             var claimRan = false
 
             val disable = launch {
-                fixture.preferences.disableAndCleanupPending {
+                fixture.preferences.setMode(SmsProcessingMode.MANUAL) {
                     cleanupStarted.complete(Unit)
                     allowCleanupToFinish.await()
                     1
@@ -288,7 +288,7 @@ class AutomaticProcessingPreferencesTest {
             }
             retryNotificationStarted.await()
             val disable = launch {
-                fixture.preferences.disableAndCleanupPending {
+                fixture.preferences.setMode(SmsProcessingMode.MANUAL) {
                     assertTrue(pendingAutomaticEvidence)
                     pendingAutomaticEvidence = false
                     cleanupStarted.complete(Unit)
@@ -328,7 +328,7 @@ class AutomaticProcessingPreferencesTest {
             } returns true
 
             val disable = launch {
-                fixture.preferences.disableAndCleanupPending {
+                fixture.preferences.setMode(SmsProcessingMode.MANUAL) {
                     cleanupStarted.complete(Unit)
                     allowCleanup.await()
                     1
@@ -393,7 +393,7 @@ class AutomaticProcessingPreferencesTest {
             runCurrent()
             assertFalse(waiterClaimed)
 
-            fixture.preferences.disableAndCleanupPending {
+            fixture.preferences.setMode(SmsProcessingMode.MANUAL) {
                 pendingWaiterEvidence = false
                 1
             }

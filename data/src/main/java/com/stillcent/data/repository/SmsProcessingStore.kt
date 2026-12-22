@@ -398,9 +398,6 @@ class SmsProcessingStore @Inject constructor(
     suspend fun reviewCaseIdForOperation(operationId: String): String? =
         dao.getReviewCaseForOperation(operationId)?.id
 
-    suspend fun reviewV2Extension(reviewCaseId: String): SmsReviewCaseV2ExtensionEntity? =
-        dao.getReviewCaseV2Extension(reviewCaseId)
-
     suspend fun retryContext(reviewCaseId: String): SmsReviewRetryContext = database.withTransaction {
         val review = dao.getReviewCase(reviewCaseId)
             ?: throw SmsProcessingStoreException("Review case not found")

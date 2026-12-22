@@ -732,13 +732,6 @@ private fun OnboardingPrimaryButton(
     }
 }
 
-internal fun backgroundWorkNoticeText(hasNotificationPermission: Boolean): String =
-    if (hasNotificationPermission) {
-        "You can switch apps and track progress in notifications."
-    } else {
-        "You can switch apps and return to StillCent to check progress."
-    }
-
 private fun smsPermissionsPermanentlyDenied(
     context: Context,
     deniedCount: Int

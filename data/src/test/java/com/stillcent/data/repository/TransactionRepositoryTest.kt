@@ -72,8 +72,6 @@ class TransactionRepositoryTest {
         assertNotNull(tx1.id)
         assertEquals(2, repo.count())
         assertEquals(2, repo.getAllByDateDesc().first().size)
-        assertEquals(1500.0, repo.sumDebitsSince(now - 5_000L))
-        assertEquals(500.0, repo.sumCreditsSince(now - 5_000L))
         assertEquals(1, repo.getByType(TransactionType.DEBIT).first().size)
         assertEquals(1, repo.getByType(TransactionType.CREDIT).first().size)
         assertEquals(1, repo.getByDateRange(now - 750L, now).first().size)
@@ -84,7 +82,8 @@ class TransactionRepositoryTest {
     @Test
     fun `editProjection appends revision and feedback idempotently and enforces optimistic lock`() =
         runBlocking {
-            val account = accountRepo.ensureDefault()
+            @Suppress("DEPRECATION")
+            val account = accountRepo.getOrCreate("__UNKNOWN__", "Unknown Account", "auto-extracted")
             val saved = repo.insert(
                 TransactionRepository.NewTransaction(
                     amount = 100.0,
@@ -144,13 +143,10 @@ class TransactionRepositoryTest {
         }
 
     @Test
-    fun `updateTransaction returns null when transaction id is missing and clearDatabase wipes all tables`() =
+    fun `clearDatabase wipes all tables`() =
         runBlocking {
-            val account = accountRepo.ensureDefault()
-            assertNull(
-                @Suppress("DEPRECATION")
-                repo.updateTransaction("missing", 200.0, "Merchant", TransactionType.CREDIT, account.id)
-            )
+            @Suppress("DEPRECATION")
+            val account = accountRepo.getOrCreate("__UNKNOWN__", "Unknown Account", "auto-extracted")
 
             repo.insert(
                 TransactionRepository.NewTransaction(

@@ -36,17 +36,6 @@ class MonitoredAppsRepository @Inject constructor(
     fun observeMonitoredApps(): Flow<List<MonitoredAppEntity>> =
         monitoredAppDao.observeAll()
 
-    suspend fun getAllMonitoredApps(): List<MonitoredAppEntity> =
-        monitoredAppDao.getAllOnce()
-
-    suspend fun getEnabledPackages(): Set<String> =
-        monitoredAppDao.getEnabledOnce().map { it.packageName }.toSet()
-
-    suspend fun isAppMonitored(packageName: String): Boolean {
-        if (packageName.isBlank() || packageName == context.packageName) return false
-        return monitoredAppDao.isPackageEnabled(packageName)
-    }
-
     suspend fun getEntry(packageName: String): MonitoredAppEntity? =
         monitoredAppDao.getByPackage(packageName)
 

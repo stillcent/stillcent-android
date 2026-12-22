@@ -58,7 +58,7 @@ class SetupImportStoreTest {
             hasSmsPermissions = true
         )
 
-        val state = store.completeRequiredPermissions()
+        val state = checkNotNull(store.tryCompleteRequiredPermissions())
 
         assertEquals(SetupImportStatus.NOT_STARTED, state.status)
         assertEquals(
@@ -482,94 +482,6 @@ class SetupImportStoreTest {
         assertTrue(restarted.recentProcessingNeedsAttention)
         assertEquals(1, restarted.recentProcessedCount)
         assertEquals(1, restarted.recentSavedCount)
-    }
-
-    @Test
-    fun `confirmed erase resets shell and all setup import metadata`() {
-        val fake = FakeSharedPreferences()
-        val store = SetupImportStore(
-            fake.preferences,
-            hasSmsPermissions = true
-        )
-        store.completeRequiredPermissions()
-        store.update {
-            it.copy(
-                status = SetupImportStatus.READY,
-                coverageWindowDays = 90,
-                coverageStartMillis = 100,
-                coverageEndMillis = 200,
-                providerMessageCount = 40,
-                eligibleCandidateCount = 3,
-                processedCount = 3,
-                savedCount = 2,
-                rejectedCount = 1,
-                lastSuccessfulScanMillis = 200,
-                modelDownloadConfirmed = true,
-                modelPrepared = true
-            )
-        }
-
-        val erased = store.resetForFirstRun()
-        val restarted = SetupImportStore(
-            fake.preferences,
-            hasSmsPermissions = true
-        ).state.value
-
-        assertEquals(false, fake.values[SetupImportStore.KEY_ONBOARDING_COMPLETED])
-        assertEquals(SetupImportStatus.NOT_STARTED, erased.status)
-        assertEquals(SetupImportStatus.NOT_STARTED, restarted.status)
-        assertNull(restarted.coverageWindowDays)
-        assertEquals(0, restarted.providerMessageCount)
-        assertEquals(0, restarted.savedCount)
-        assertFalse(restarted.modelDownloadConfirmed)
-        assertFalse(restarted.modelPrepared)
-    }
-
-    @Test
-    fun `erase can preserve truthful preparation for a retained model artifact`() {
-        val fake = FakeSharedPreferences()
-        val store = SetupImportStore(
-            fake.preferences,
-            hasSmsPermissions = true
-        )
-
-        val erased = store.resetForFirstRun(retainedModelPrepared = true)
-        val restarted = SetupImportStore(
-            fake.preferences,
-            hasSmsPermissions = true
-        ).state.value
-
-        assertTrue(erased.modelPrepared)
-        assertTrue(erased.modelDownloadConfirmed)
-        assertTrue(restarted.modelPrepared)
-        assertTrue(restarted.modelDownloadConfirmed)
-        assertEquals(SetupImportStatus.NOT_STARTED, restarted.status)
-    }
-
-    @Test
-    fun `erase resets shell selected model and run generation atomically`() {
-        val fake = FakeSharedPreferences(
-            initialValues = mapOf(
-                "onboarding_completed" to true,
-                "selected_slm_id" to "old-model",
-                "onboarding_run_generation" to 4L
-            )
-        )
-        val store = SetupImportStore(
-            fake.preferences,
-            hasSmsPermissions = true
-        )
-
-        store.resetForFirstRun(
-            retainedModelPrepared = true,
-            nextRunGeneration = 5L,
-            clearSelectedModel = true
-        )
-
-        assertEquals(false, fake.values["onboarding_completed"])
-        assertEquals(null, fake.values["selected_slm_id"])
-        assertEquals(5L, fake.values["onboarding_run_generation"])
-        assertTrue(store.state.value.modelPrepared)
     }
 
     @Test

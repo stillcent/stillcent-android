@@ -8,7 +8,7 @@ import com.stillcent.hardware.SlmTier
 import com.stillcent.hardware.isPublishedModelArtifact
 import com.stillcent.inference.SlmModelStorage
 import com.stillcent.data.repository.SmsProcessingStore
-import com.stillcent.pipeline.SmsNotificationHelper
+import com.stillcent.pipeline.AlertNotificationHelper
 import com.stillcent.setup.SetupImportStore
 import com.stillcent.sms.SmsWorkScheduler
 import com.stillcent.ui.home.DailySyncPromptScheduler
@@ -52,7 +52,7 @@ class StillCentApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        SmsNotificationHelper.ensureChannels(this)
+        AlertNotificationHelper.ensureChannels(this)
         recoverInterruptedLocalFinancialErase()
         if (!localFinancialEraseRecovery.isRecoveryPending()) {
             reconcileSetupModelAvailability()

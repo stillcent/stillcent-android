@@ -159,7 +159,7 @@ class SmsReviewRepositoryTest {
         assertEquals("rejected", database.smsProcessingDao().getReviewCase(REVIEW_ID)?.state)
         assertEquals(0, database.transactionDao().count())
         assertEquals(0, database.accountDao().getAllOnce().size)
-        assertTrue(repository.openCases().isEmpty())
+        assertTrue(database.smsProcessingDao().getOpenReviewCases().isEmpty())
 
         // H-01: Review REJECT blanks raw SMS body/sender and scrubs analysis/selector/extension/draft artifacts.
         val sourceAfterReject = database.smsProcessingDao().getSource(SOURCE_ID)!!
@@ -338,19 +338,16 @@ class SmsReviewRepositoryTest {
     }
 
     @Test
-    fun `reactive open case and inbox observers reflect new and resolved reviews`() = runBlocking {
-        assertEquals(0, repository.observeOpenCaseCount().first())
+    fun `reactive inbox observer reflects new and resolved reviews`() = runBlocking {
         assertTrue(repository.observeOpenInboxItems().first().isEmpty())
 
         insertAutomaticFixture(releaseId = CONSOLIDATED_RELEASE, includeExistingAccount = true)
-        assertEquals(1, repository.observeOpenCaseCount().first())
         val inbox = repository.observeOpenInboxItems().first()
         assertEquals(1, inbox.size)
         assertEquals(1_000L, inbox.single().amountMinorUnits)
         assertEquals("INR", inbox.single().currency)
 
         repository.resolve(automaticCommand(includeAccount = true), NOW)
-        assertEquals(0, repository.observeOpenCaseCount().first())
         assertTrue(repository.observeOpenInboxItems().first().isEmpty())
     }
 

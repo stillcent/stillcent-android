@@ -44,20 +44,21 @@ class LlamaEngineTest {
     }
 
     @Test
-    fun `computeSha256 hashes empty, ASCII, and UTF-8 inputs deterministically`() {
+    fun `SlmModelStorage sha256 hashes empty, ASCII, and UTF-8 inputs deterministically`() {
+        val storage = DefaultSlmModelStorage(mockContext)
         assertEquals(
             "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-            llamaEngine.computeSha256("")
+            storage.sha256("")
         )
         assertEquals(
             "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824",
-            llamaEngine.computeSha256("hello")
+            storage.sha256("hello")
         )
         val unicode = "stillcent-₹-💰"
         val expected = MessageDigest.getInstance("SHA-256")
             .digest(unicode.toByteArray(Charsets.UTF_8))
             .joinToString("") { "%02x".format(it) }
-        assertEquals(expected, llamaEngine.computeSha256(unicode))
+        assertEquals(expected, storage.sha256(unicode))
     }
 
     @Test
@@ -69,11 +70,11 @@ class LlamaEngineTest {
 
     @Test
     fun `model storage directory follows contract`() {
-        val storageDir = llamaEngine.getModelStorageDir()
+        val storage = DefaultSlmModelStorage(mockContext)
+        val storageDir = storage.modelDirectory
         assertTrue(storageDir.exists())
         assertEquals("models", storageDir.name)
 
-        val storage = DefaultSlmModelStorage(mockContext)
         val spec = SlmModelSpec(
             modelId = "qwen3-1.7b",
             modelPath = File(storageDir, "Qwen3-1.7B-Q8_0.gguf").absolutePath
@@ -87,8 +88,8 @@ class LlamaEngineTest {
 
     @Test
     fun `SlmModelStorage deleteStaleSessions removes stale sessions while preserving active and non-session files`() {
-        val storageDir = llamaEngine.getModelStorageDir()
         val storage = DefaultSlmModelStorage(mockContext)
+        val storageDir = storage.modelDirectory
         val spec = SlmModelSpec(
             modelId = "qwen3-1.7b",
             modelPath = File(storageDir, "Qwen3-1.7B-Q8_0.gguf").absolutePath

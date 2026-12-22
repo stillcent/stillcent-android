@@ -23,57 +23,6 @@ import org.junit.Test
 class GroundedReviewContentTest {
 
     @Test
-    fun `ambiguous account seed requires explicit choice and forwards selected account_id`() {
-        val rawMessage = "Rs.500.00 debited from A/c XX1234 at Coffee Shop"
-        val details = buildDetails(
-            rawMessage = rawMessage,
-            reasonCodesJson = """["account_ambiguous"]""",
-            accounts = listOf(
-                AccountEntity("acct-1", "HDFC XX1234", "HDFC", "bank"),
-                AccountEntity("acct-2", "ICICI XX1234", "ICICI", "bank")
-            ),
-            accountRef = "1234"
-        )
-        val seed = automaticReviewSeed(details, details.retainedEvidence!!)
-        assertEquals(ReviewAccountMode.EXISTING, seed.initialAccountMode)
-        assertNull(seed.initialSelectedAccountId)
-        assertEquals(listOf("acct-1", "acct-2"), seed.initialMatchingAccountIds)
-
-        val corrections = automaticReviewCorrections(
-            working = seed.working,
-            selections = seed.selections,
-            selectedAccountId = "acct-2"
-        )
-        val accountIdCorrection = corrections.first { it.field == "account_id" }
-        assertEquals("\"acct-2\"", accountIdCorrection.newValueJson)
-    }
-
-    @Test
-    fun `credit span with neutral payment word grounds credit direction cleanly`() {
-        val rawMessage = "Payment of Rs. 500.00 received towards Credit Card XX1234"
-        val paymentStart = rawMessage.indexOf("Payment")
-        val receivedEnd = rawMessage.indexOf("received") + "received".length
-        val span = SmsReviewGrounding.span(
-            rawMessage,
-            rawMessage.codePointCount(0, paymentStart),
-            rawMessage.codePointCount(0, receivedEnd)
-        )
-        val updated = updateAutomaticSelection(
-            field = ReviewField.DIRECTION,
-            span = span,
-            current = AutomaticReviewWorking(
-                amountMinorUnits = 50_000L,
-                currency = "INR",
-                direction = null,
-                accountReference = "1234",
-                counterparty = null
-            )
-        )
-        assertNotNull(updated)
-        assertEquals("credit", updated!!.direction)
-    }
-
-    @Test
     fun `review presentation formats human readable reasons and inbox amounts`() {
         assertEquals(
             "Possible duplicate within 5 minutes · Multiple local accounts matched",

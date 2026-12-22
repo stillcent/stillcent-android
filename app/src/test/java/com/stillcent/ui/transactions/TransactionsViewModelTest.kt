@@ -118,15 +118,15 @@ class TransactionsViewModelTest {
 
             assertEquals(listOf("1", "2", "3"), viewModel.uiState.value.transactions.map { it.id })
 
-            viewModel.updateSegment("Debits")
+            viewModel.updateDirectionFilter(TimelineDirectionFilter.OUT)
             runCurrent()
             assertEquals(listOf("1", "3"), viewModel.uiState.value.transactions.map { it.id })
 
-            viewModel.updateSegment("Credits")
+            viewModel.updateDirectionFilter(TimelineDirectionFilter.IN)
             runCurrent()
             assertEquals(listOf("2"), viewModel.uiState.value.transactions.map { it.id })
 
-            viewModel.updateSegment("All")
+            viewModel.updateDirectionFilter(TimelineDirectionFilter.ALL)
             viewModel.selectAccount("acct-2")
             runCurrent()
             assertEquals(listOf("3"), viewModel.uiState.value.transactions.map { it.id })
@@ -140,73 +140,16 @@ class TransactionsViewModelTest {
             runCurrent()
             assertEquals(listOf("2"), viewModel.uiState.value.transactions.map { it.id })
 
-            viewModel.updateSearchQuery("")
-            viewModel.updateSortOption(SortOption.DATE_ASC)
-            runCurrent()
-            assertEquals(listOf("3", "2", "1"), viewModel.uiState.value.transactions.map { it.id })
-
-            viewModel.updateSortOption(SortOption.AMOUNT_DESC)
-            runCurrent()
-            assertEquals(listOf("2", "1", "3"), viewModel.uiState.value.transactions.map { it.id })
-
-            viewModel.updateSortOption(SortOption.AMOUNT_ASC)
-            runCurrent()
-            assertEquals(listOf("3", "1", "2"), viewModel.uiState.value.transactions.map { it.id })
-
             collector.cancel()
-        }
-
-    @Test
-    fun `updateTransaction persists projection edit and refreshes selected transaction`() =
-        runTest(testDispatcher) {
-            val original = tx("tx-1", 250.0, "Demo Shop", TransactionType.DEBIT, 1_000L, "acct-1", "HDFC")
-            val updated = original.copy(amount = 300.0, merchant = "Updated Shop", currentRevisionId = "rev-2")
-            val txRepo = mockk<TransactionRepository>()
-            every { txRepo.getAllByDateDesc() } returns MutableStateFlow(listOf(original))
-            coEvery { txRepo.editProjection(any()) } returns TransactionRepository.ProjectionEditReceipt(
-                actionId = "action-1",
-                transaction = updated,
-                resultingRevision = 2L,
-                replayed = false
-            )
-            val viewModel = buildViewModel(listOf(original), transactionRepository = txRepo)
-            viewModel.selectTransaction(original)
-
-            var callbackResult: Boolean? = null
-            viewModel.updateTransaction(
-                id = "tx-1",
-                expectedRevisionId = "rev-1",
-                amountText = "300.00",
-                currencyCode = "INR",
-                merchant = "Updated Shop",
-                type = TransactionType.DEBIT,
-                accountId = "acct-1"
-            ) { callbackResult = it }
-            runCurrent()
-
-            assertEquals(true, callbackResult)
-            assertEquals(updated, viewModel.selectedTransaction.value)
         }
 
     @Test
     fun `diagnostic log helpers respect terminal privacy scrubbing`() = runTest(testDispatcher) {
         val viewModel = buildViewModel(emptyList())
         val pending = SyncSmsItem("c1", "AX-BANK", "Your OTP is 123456", 1L, status = "pending")
-        val filterLogs = viewModel.getFilterLogs(pending)
-        assertTrue(filterLogs.any { it.contains("alert-prefilter/2") })
-        assertTrue(filterLogs.any { it.contains("exclude") })
-        assertTrue(viewModel.getKvCacheLogs(pending).any { it.contains("KV cache") })
         assertTrue(viewModel.getSlmPrompt(pending).contains("Decision Trace"))
 
         val scrubbed = pending.withPrivacySafeStatus("synced")
-        assertEquals(
-            listOf("Source evidence is unavailable after terminal processing."),
-            viewModel.getFilterLogs(scrubbed)
-        )
-        assertEquals(
-            listOf("Source evidence is unavailable after terminal processing."),
-            viewModel.getKvCacheLogs(scrubbed)
-        )
         assertEquals(
             "Source evidence is unavailable after terminal processing.",
             viewModel.getSlmPrompt(scrubbed)
@@ -398,10 +341,9 @@ class TransactionsViewModelTest {
             runCurrent()
 
             // Set conflicting filters that hide tx "2"
-            viewModel.updateSegment("Debits")
+            viewModel.updateDirectionFilter(TimelineDirectionFilter.OUT)
             viewModel.selectAccount("acct-1")
             viewModel.updateSearchQuery("Coffee")
-            viewModel.updateSortOption(SortOption.AMOUNT_ASC)
             runCurrent()
             assertEquals(listOf("1"), viewModel.uiState.value.transactions.map { it.id })
 
@@ -410,7 +352,7 @@ class TransactionsViewModelTest {
             runCurrent()
 
             val state = viewModel.uiState.value
-            assertEquals("All", state.activeSegment)
+            assertEquals(TimelineDirectionFilter.ALL, state.directionFilter)
             assertEquals("All", state.selectedAccountId)
             assertEquals("", state.searchQuery)
             assertEquals(SortOption.DATE_DESC, state.sortOption)
@@ -418,7 +360,7 @@ class TransactionsViewModelTest {
             assertEquals(listOf("1", "2"), state.transactions.map { it.id })
 
             // Subsequent user filter interaction clears the jump highlight
-            viewModel.updateSegment("Credits")
+            viewModel.updateDirectionFilter(TimelineDirectionFilter.IN)
             runCurrent()
             assertNull(viewModel.uiState.value.highlightedDateIso)
 

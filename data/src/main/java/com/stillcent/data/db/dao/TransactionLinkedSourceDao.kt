@@ -5,7 +5,6 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import com.stillcent.data.db.entity.TransactionLinkedSourceEntity
-import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface TransactionLinkedSourceDao {
@@ -14,9 +13,6 @@ interface TransactionLinkedSourceDao {
 
     @Query("SELECT * FROM transaction_linked_sources WHERE transactionId = :transactionId ORDER BY occurredAt ASC, linkedAt ASC")
     suspend fun getForTransaction(transactionId: String): List<TransactionLinkedSourceEntity>
-
-    @Query("SELECT * FROM transaction_linked_sources WHERE transactionId = :transactionId ORDER BY occurredAt ASC, linkedAt ASC")
-    fun observeForTransaction(transactionId: String): Flow<List<TransactionLinkedSourceEntity>>
 
     @Query("SELECT * FROM transaction_linked_sources WHERE sourceId = :sourceId LIMIT 1")
     suspend fun findBySourceId(sourceId: String): TransactionLinkedSourceEntity?

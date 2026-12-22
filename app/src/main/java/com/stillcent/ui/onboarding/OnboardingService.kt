@@ -23,7 +23,7 @@ import com.stillcent.inference.SlmRuntime
 import com.stillcent.inference.SlmRuntimeOwner
 import com.stillcent.pipeline.AlertSourcePreferences
 import com.stillcent.pipeline.PipelineService
-import com.stillcent.pipeline.SmsNotificationHelper
+import com.stillcent.pipeline.AlertNotificationHelper
 import com.stillcent.setup.AdaptiveHistoryScanPolicy
 import com.stillcent.setup.HistoryScanDecision
 import com.stillcent.setup.SetupActionableError
@@ -128,7 +128,7 @@ class OnboardingService : Service() {
     override fun onCreate() {
         super.onCreate()
         Log.i(TAG, "OnboardingService Created")
-        SmsNotificationHelper.createNotificationChannel(this)
+        AlertNotificationHelper.createNotificationChannel(this)
     }
 
     private var lastNotificationTitle = "Preparing Onboarding"
@@ -441,7 +441,7 @@ class OnboardingService : Service() {
         lastNotificationProgress = progress
 
         withContext(Dispatchers.Main) {
-            val builder = NotificationCompat.Builder(this@OnboardingService, SmsNotificationHelper.CHANNEL_ID)
+            val builder = NotificationCompat.Builder(this@OnboardingService, AlertNotificationHelper.CHANNEL_ID)
                 .setSmallIcon(android.R.drawable.stat_sys_download)
                 .setContentTitle(title)
                 .setContentText(text)
@@ -485,7 +485,7 @@ class OnboardingService : Service() {
             stopForeground(STOP_FOREGROUND_REMOVE)
             val notification = NotificationCompat.Builder(
                 this@OnboardingService,
-                SmsNotificationHelper.CHANNEL_ID
+                AlertNotificationHelper.CHANNEL_ID
             )
                 .setSmallIcon(android.R.drawable.stat_sys_download_done)
                 .setContentTitle(title)
@@ -523,7 +523,7 @@ class OnboardingService : Service() {
         lastNotificationTitle = title
         lastNotificationText = text
         lastNotificationProgress = 0f
-        val builder = NotificationCompat.Builder(this, SmsNotificationHelper.CHANNEL_ID)
+        val builder = NotificationCompat.Builder(this, AlertNotificationHelper.CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_sys_download)
             .setContentTitle(title)
             .setContentText(text)
@@ -608,7 +608,7 @@ class OnboardingService : Service() {
     }
 
     private fun reassertNotification() {
-        val builder = NotificationCompat.Builder(this, SmsNotificationHelper.CHANNEL_ID)
+        val builder = NotificationCompat.Builder(this, AlertNotificationHelper.CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_sys_download)
             .setContentTitle(lastNotificationTitle)
             .setContentText(lastNotificationText)
@@ -704,7 +704,7 @@ class OnboardingService : Service() {
             "Finishing the current on-device operation safely..."
         val notification = NotificationCompat.Builder(
             this,
-            SmsNotificationHelper.CHANNEL_ID
+            AlertNotificationHelper.CHANNEL_ID
         )
             .setSmallIcon(android.R.drawable.stat_sys_download)
             .setContentTitle(lastNotificationTitle)
@@ -742,7 +742,7 @@ class OnboardingService : Service() {
         withContext(Dispatchers.Main) {
             val notification = NotificationCompat.Builder(
                 this@OnboardingService,
-                SmsNotificationHelper.CHANNEL_ID
+                AlertNotificationHelper.CHANNEL_ID
             )
                 .setSmallIcon(android.R.drawable.stat_sys_download)
                 .setContentTitle(lastNotificationTitle)
@@ -2384,26 +2384,6 @@ internal fun onboardingServiceWorkIsUnfinished(
     (workJobIsPresent && !workJobIsCompleted) ||
         (cleanupJobIsPresent && !cleanupJobIsCompleted) ||
         cancellationSettlementPending
-
-internal fun nextCleanupOnlyRetirementStartId(
-    currentRetirementStartId: Int?,
-    deliveredStartId: Int,
-    workJobIsPresent: Boolean,
-    workJobIsCompleted: Boolean,
-    cleanupJobIsPresent: Boolean,
-    cleanupJobIsCompleted: Boolean,
-    cancellationSettlementPending: Boolean = false
-): Int? = if (
-    (
-        (cleanupJobIsPresent && !cleanupJobIsCompleted) ||
-            cancellationSettlementPending
-        ) &&
-    (!workJobIsPresent || workJobIsCompleted)
-) {
-    maxOf(currentRetirementStartId ?: deliveredStartId, deliveredStartId)
-} else {
-    currentRetirementStartId
-}
 
 internal fun HistoricalImportCounters.recordSkipped(reason: PipelineService.SkipReason): HistoricalImportCounters = copy(
     processedCount = processedCount + 1,

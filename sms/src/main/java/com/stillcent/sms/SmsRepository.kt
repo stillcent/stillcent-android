@@ -5,8 +5,6 @@ import android.content.Context
 import android.content.pm.PackageManager
 import androidx.core.content.ContextCompat
 import dagger.hilt.android.qualifiers.ApplicationContext
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flow
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -58,24 +56,6 @@ class SmsRepository @Inject constructor(
 
     fun hasAnyInboxMessage(maxDate: Long = System.currentTimeMillis()): Boolean =
         smsReader.hasAnyInboxMessage(maxDate)
-
-    /**
-     * Poll inbox periodically for new SMS (fallback when RECEIVE_SMS is denied).
-     * Emits any SMS newer than the last seen timestamp.
-     */
-    fun pollInbox(intervalMs: Long = 30_000): Flow<List<SmsReader.SmsMessage>> = flow {
-        var lastSeen = System.currentTimeMillis()
-        while (true) {
-            val messages = smsReader.fetchInbox(
-                SmsReader.SmsFilter(minDate = lastSeen + 1, limit = 50)
-            )
-            if (messages.isNotEmpty()) {
-                lastSeen = messages.maxOf { it.date }
-                emit(messages)
-            }
-            kotlinx.coroutines.delay(intervalMs)
-        }
-    }
 }
 
 /**

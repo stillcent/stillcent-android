@@ -7,7 +7,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import com.stillcent.pipeline.AutomaticProcessingPreferences
 import com.stillcent.pipeline.DailySyncDelayCalculator
-import com.stillcent.pipeline.SmsNotificationHelper
+import com.stillcent.pipeline.AlertNotificationHelper
 import com.stillcent.pipeline.SmsProcessingMode
 import com.stillcent.setup.SetupImportStore
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -62,7 +62,7 @@ class DailySyncPromptScheduler internal constructor(
             WorkManager.getInstance(context).cancelUniqueWork(UNIQUE_WORK_NAME)
         },
         cancelPromptNotification = {
-            SmsNotificationHelper.cancelDailySyncPromptNotification(context)
+            AlertNotificationHelper.cancelDailySyncPromptNotification(context)
         }
     )
 

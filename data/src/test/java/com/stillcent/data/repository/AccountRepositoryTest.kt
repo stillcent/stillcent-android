@@ -43,6 +43,16 @@ class AccountRepositoryTest {
         )
     }
 
+    private suspend fun runConsolidation() {
+        AccountRepository(
+            db.accountDao(),
+            db.transactionDao(),
+            runConsolidationOnInit = true,
+            appDatabase = db,
+            revisionDao = db.transactionRevisionDao()
+        ).ensureInitialConsolidation()
+    }
+
     @After
     fun tearDown() {
         db.close()
@@ -75,7 +85,7 @@ class AccountRepositoryTest {
             val defaults = coroutineScope {
                 List(12) {
                     async(Dispatchers.Default) {
-                        repo.ensureDefault()
+                        repo.getOrCreate("__UNKNOWN__", "Unknown Account", "auto-extracted")
                     }
                 }.awaitAll()
             }
@@ -158,25 +168,6 @@ class AccountRepositoryTest {
     }
 
     @Test
-    fun `ensureDefault should create UNKNOWN account on first call`() {
-        runBlocking {
-            val account = repo.ensureDefault()
-            assertEquals("__UNKNOWN__", account.name)
-            assertEquals("Unknown Account", account.bank)
-            assertEquals("auto-extracted", account.type)
-        }
-    }
-
-    @Test
-    fun `ensureDefault should be idempotent`() {
-        runBlocking {
-            val first = repo.ensureDefault()
-            val second = repo.ensureDefault()
-            assertEquals(first.id, second.id)
-        }
-    }
-
-    @Test
     fun `getAll should return all accounts`() {
         runBlocking {
             repo.getOrCreate("A/c XX6254", "HDFC Bank", "auto-extracted")
@@ -205,7 +196,7 @@ class AccountRepositoryTest {
             db.transactionDao().insert(tx2)
             db.transactionDao().insert(tx3)
 
-            repo.consolidateAccounts()
+            runConsolidation()
 
             val allAccs = repo.getAllOnce()
             assertEquals(1, allAccs.size)
@@ -392,7 +383,7 @@ class AccountRepositoryTest {
                 runConsolidationOnInit = true
             )
 
-            startupRepository.ensureDefault()
+            startupRepository.getOrCreate("__UNKNOWN__", "Unknown Account", "auto-extracted")
             assertNull(db.accountDao().getById("initial-unknown"))
 
             db.accountDao().insert(
@@ -403,15 +394,10 @@ class AccountRepositoryTest {
                     "auto-extracted"
                 )
             )
-            startupRepository.ensureDefault()
+            startupRepository.getOrCreate("__UNKNOWN__", "Unknown Account", "auto-extracted")
 
             // A second entrypoint call does not silently rerun startup work.
             assertNotNull(db.accountDao().getById("late-duplicate"))
-
-            startupRepository.consolidateAccounts()
-            startupRepository.consolidateAccounts()
-
-            assertNull(db.accountDao().getById("late-duplicate"))
             assertNotNull(db.accountDao().getById("canonical"))
         }
     }
@@ -458,7 +444,7 @@ class AccountRepositoryTest {
                 )
             )
 
-            repo.consolidateAccounts()
+            runConsolidation()
 
             assertNotNull(db.accountDao().getById(deposit.id))
             assertNotNull(db.accountDao().getById(card.id))
@@ -518,7 +504,7 @@ class AccountRepositoryTest {
                 )
             )
 
-            repo.consolidateAccounts()
+            runConsolidation()
 
             assertNotNull(db.accountDao().getById(hdfc.id))
             assertNotNull(db.accountDao().getById(sbi.id))
@@ -552,7 +538,7 @@ class AccountRepositoryTest {
             val tx1 = com.stillcent.data.db.entity.TransactionEntity("tx1", 100.0, "M1", 1000L, "DEBIT", "id2", "raw1", "sender1", false)
             db.transactionDao().insert(tx1)
 
-            repo.consolidateAccounts()
+            runConsolidation()
 
             val allAccs = repo.getAllOnce()
             assertEquals(1, allAccs.size)
@@ -575,7 +561,7 @@ class AccountRepositoryTest {
             val tx1 = com.stillcent.data.db.entity.TransactionEntity("tx1", 100.0, "M1", 1000L, "DEBIT", "id2", "raw1", "sender1", false)
             db.transactionDao().insert(tx1)
 
-            repo.consolidateAccounts()
+            runConsolidation()
 
             val allAccs = repo.getAllOnce()
             assertEquals(1, allAccs.size)
@@ -636,7 +622,7 @@ class AccountRepositoryTest {
             )
         )
 
-        repo.consolidateAccounts()
+        runConsolidation()
 
         val sharedAfter = db.transactionRevisionDao().findConfirmedAliases(
             sharedHash, GroundedAccountResolver.MATCHING_SCOPE

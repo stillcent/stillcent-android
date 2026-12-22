@@ -45,11 +45,6 @@ class AccountRepository(
         revisionDao = revisionDao
     )
 
-    suspend fun consolidateAccounts() = accountMutationMutex.withLock {
-        consolidateAccountsLocked()
-        initialConsolidationComplete = true
-    }
-
     private suspend fun consolidateAccountsLocked() {
         val allAccounts = accountDao.getAllOnce()
         val sourceGroups = allAccounts
@@ -235,21 +230,6 @@ class AccountRepository(
             upper.contains("KOTAK") -> "Kotak Bank"
             else -> "Unknown Account"
         }
-    }
-
-    /** Legacy explicit import helper; never used by SMS processing. */
-    @Deprecated("Unknown accounts must remain unresolved and enter review")
-    suspend fun ensureDefault(): Account = accountMutationMutex.withLock {
-        completeInitialConsolidationLocked()
-        val name = "__UNKNOWN__"
-        val bank = "Unknown Account"
-        val type = "auto-extracted"
-
-        val existing = accountDao.findByNameAndBank(name, bank)
-            ?: accountDao.findByNameAndBank(name, "Unknown Bank")
-        if (existing != null) return@withLock existing.toDomain()
-
-        getOrCreateLocked(name, bank, type)
     }
 
     private fun findCompatibleAccount(

@@ -141,11 +141,6 @@ internal data class RecentScanQueueMerge(
     val scannedCandidateKeys: Set<String>
 )
 
-internal fun mergeRecentScanQueue(
-    currentQueue: List<SyncSmsItem>,
-    providerMessages: List<SmsReader.SmsMessage>
-): List<SyncSmsItem> = mergeRecentScanQueueWithCoverage(currentQueue, providerMessages).queue
-
 internal fun mergeRecentScanQueueWithCoverage(
     currentQueue: List<SyncSmsItem>,
     providerMessages: List<SmsReader.SmsMessage>
