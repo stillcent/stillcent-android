@@ -73,10 +73,18 @@ supported.
   as body-free `tombstoned_none`; ambiguous, unresolved, duplicate, or invalid
   extractions enter `Review` with immutable source text, multi-word tap-to-ground
   chips, and revision-bound local feedback.
-- **Encrypted Local Storage**: Room (**v10**, migrations `v1–v10`) backed by
-  **SQLCipher (AES-256)** with an Android Keystore-wrapped database key that
-  fails closed if Keystore is unavailable, `android:allowBackup="false"`, and a
-  confirmed full-erase control in Settings (preserving downloaded GGUF models).
+- **Encrypted Local Storage & Offline Backup/Restore**: Room (**v10**,
+  migrations `v1–v10`) backed by **SQLCipher (AES-256)** with an Android
+  Keystore-wrapped database key that fails closed if Keystore is unavailable,
+  `android:allowBackup="false"`, and a confirmed full-erase control in Settings
+  (preserving downloaded GGUF models). Under **Settings → Privacy & Data →
+  Export & Backup**, users can export posted transactions to RFC 4180 **CSV**
+  (formatted from exact 64-bit integer minor units with zero floating-point
+  math) or save/restore a versioned **JSON** local backup
+  (`stillcent.ledger-backup/1`, raw alert bodies excluded by default) via
+  Android Storage Access Framework (`ACTION_CREATE_DOCUMENT` /
+  `ACTION_OPEN_DOCUMENT`) with zero extra storage permissions, atomic
+  duplicate-safe restore, and fail-closed validation.
 - **3-Mode Alert Processing & Manual Sync**: Alert processing supports
   **Manual** (default), **Daily** (scheduled daily sync prompt notification,
   default 21:00), and **Instant** modes in Settings. When Instant mode is
@@ -96,7 +104,7 @@ stillcent-android/
 ├── :pipeline       Consolidated alert coordinator, SmsPrefilter, StructuralSmsAnalyzer, validator, AlertSourcePreferences, WorkManager
 ├── :notifications  FinancialNotificationListenerService, MonitoredAppsRepository, payload extraction, update debouncing
 ├── :inference      Process-wide SlmRuntimeCoordinator, llama.cpp C++/JNI engine, model downloader
-├── :data           SQLCipher Room v10 database, migrations (v1–v10), DAOs, repositories, CrossSourceMerger, CurrencyScaleRegistry, Review store
+├── :data           SQLCipher Room v10 database, migrations (v1–v10), DAOs, repositories, CrossSourceMerger, CurrencyScaleRegistry, LedgerBackupRepository, Review store
 ├── :sms            SMS BroadcastReceiver and Android Telephony inbox reader
 └── :hardware       RAM/CPU/storage capability profiler and SLM tier selector
 ```

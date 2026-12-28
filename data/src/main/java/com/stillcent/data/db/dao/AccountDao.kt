@@ -12,6 +12,9 @@ interface AccountDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(account: AccountEntity)
 
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertIgnore(account: AccountEntity): Long
+
     @Query("SELECT * FROM accounts ORDER BY createdAt DESC")
     fun getAll(): Flow<List<AccountEntity>>
 

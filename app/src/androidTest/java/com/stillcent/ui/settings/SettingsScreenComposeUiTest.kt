@@ -227,11 +227,17 @@ class SettingsScreenComposeUiTest {
         // On-Device AI group
         composeRule.onNodeWithText("ON-DEVICE AI").performScrollTo().assertIsDisplayed()
 
-        // Privacy & Data erase button disabled while active work runs, then enabled when idle
+        // Privacy & Data export/backup and erase buttons disabled while active work runs, then enabled when idle
         composeRule.onNodeWithText("PRIVACY & DATA").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("settings-export-csv-button").performScrollTo().assertIsNotEnabled()
+        composeRule.onNodeWithTag("settings-export-json-button").performScrollTo().assertIsNotEnabled()
+        composeRule.onNodeWithTag("settings-restore-json-button").performScrollTo().assertIsNotEnabled()
         composeRule.onNodeWithTag("settings-erase-button").performScrollTo().assertIsNotEnabled()
         composeRule.runOnUiThread { flowBusy = false }
         composeRule.waitForIdle()
+        composeRule.onNodeWithTag("settings-export-csv-button").performScrollTo().assertIsEnabled()
+        composeRule.onNodeWithTag("settings-export-json-button").performScrollTo().assertIsEnabled()
+        composeRule.onNodeWithTag("settings-restore-json-button").performScrollTo().assertIsEnabled()
         composeRule.onNodeWithTag("settings-erase-button").performScrollTo().assertIsEnabled()
 
         // Advanced navigates to dedicated Diagnostics & Processing screen
