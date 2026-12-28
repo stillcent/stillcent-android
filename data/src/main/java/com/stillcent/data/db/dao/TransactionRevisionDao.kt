@@ -13,6 +13,12 @@ interface TransactionRevisionDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertAccountAlias(alias: AccountAliasEntity)
 
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertAccountAliasIgnore(alias: AccountAliasEntity): Long
+
+    @Query("SELECT * FROM account_aliases ORDER BY createdAt ASC, id ASC")
+    suspend fun getAllAccountAliasesOnce(): List<AccountAliasEntity>
+
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertRevision(revision: TransactionRevisionEntity)
 

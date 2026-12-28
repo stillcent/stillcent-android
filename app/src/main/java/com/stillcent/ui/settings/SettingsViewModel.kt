@@ -1,10 +1,13 @@
 package com.stillcent.ui.settings
 
 import android.content.Context
+import android.net.Uri
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.core.app.NotificationManagerCompat
+import com.stillcent.data.backup.LedgerBackupException
+import com.stillcent.data.backup.LedgerBackupRepository
 import com.stillcent.data.db.entity.MonitoredAppEntity
 import com.stillcent.data.model.Account
 import com.stillcent.data.repository.AccountRepository
@@ -107,6 +110,9 @@ data class SettingsUiState(
     val pendingRuntimeAction: String? = null,
     val flowBusy: Boolean = false,
     val resetRunning: Boolean = false,
+    val backupOperationRunning: Boolean = false,
+    val backupStatusMessage: String? = null,
+    val backupErrorMessage: String? = null,
     val processIncomingSms: Boolean = AutomaticProcessingPreferences.DEFAULT_ENABLED,
     val smsProcessingMode: SmsProcessingMode = AutomaticProcessingPreferences.DEFAULT_MODE,
     val dailySyncSchedule: DailySyncSchedule = AutomaticProcessingPreferences.DEFAULT_DAILY_SCHEDULE,
@@ -166,7 +172,14 @@ data class SettingsUiState(
             !downloadState.isDownloading &&
             !loadingModel &&
             !resetRunning &&
+            !backupOperationRunning &&
             !automaticProcessingChangeRunning
+
+    val canExportOrRestoreBackup: Boolean
+        get() = !runtimeBusy &&
+            !flowBusy &&
+            !resetRunning &&
+            !backupOperationRunning
 }
 
 private data class ActiveModelRefreshKey(
@@ -212,6 +225,8 @@ class SettingsViewModel private constructor(
     private val notificationListenerHealth: NotificationListenerHealth?,
     private val accountRepository: AccountRepository?,
     private val modelDownloadLauncher: ModelDownloadLauncher?,
+    private val ledgerBackupRepository: LedgerBackupRepository?,
+    private val localDocumentIo: LocalDocumentIo?,
     @Suppress("UNUSED_PARAMETER") unusedMarker: Boolean
 ) : ViewModel() {
 
@@ -242,7 +257,9 @@ class SettingsViewModel private constructor(
         monitoredAppsRepository: MonitoredAppsRepository,
         notificationListenerHealth: NotificationListenerHealth,
         accountRepository: AccountRepository,
-        modelDownloadLauncher: ModelDownloadLauncher
+        modelDownloadLauncher: ModelDownloadLauncher,
+        ledgerBackupRepository: LedgerBackupRepository,
+        localDocumentIo: ContentResolverLocalDocumentIo
     ) : this(
         context = context,
         deviceCapabilities = deviceCapabilities,
@@ -270,6 +287,8 @@ class SettingsViewModel private constructor(
         notificationListenerHealth = notificationListenerHealth,
         accountRepository = accountRepository,
         modelDownloadLauncher = modelDownloadLauncher,
+        ledgerBackupRepository = ledgerBackupRepository,
+        localDocumentIo = localDocumentIo,
         unusedMarker = false
     )
 
@@ -294,7 +313,9 @@ class SettingsViewModel private constructor(
         smsWorkScheduler: SmsWorkScheduler,
         dailySyncPromptScheduler: DailySyncPromptScheduler,
         appearancePreferences: AppearancePreferences,
-        ioDispatcher: CoroutineDispatcher
+        ioDispatcher: CoroutineDispatcher,
+        ledgerBackupRepository: LedgerBackupRepository? = null,
+        localDocumentIo: LocalDocumentIo? = null
     ) : this(
         context = context,
         deviceCapabilities = deviceCapabilities,
@@ -322,6 +343,8 @@ class SettingsViewModel private constructor(
         notificationListenerHealth = null,
         accountRepository = null,
         modelDownloadLauncher = null,
+        ledgerBackupRepository = ledgerBackupRepository,
+        localDocumentIo = localDocumentIo,
         unusedMarker = false
     )
 
@@ -330,6 +353,7 @@ class SettingsViewModel private constructor(
     private var modelActionJob: Job? = null
     private var downloadJob: Job? = null
     private var resetJob: Job? = null
+    private var backupJob: Job? = null
     private val onboardingFlowState = onboardingSyncManager.syncState
         .map { it.withoutHistoricalSmsActivity() }
         .distinctUntilChanged()
@@ -802,6 +826,120 @@ class SettingsViewModel private constructor(
     fun mergeAccounts(sourceAccountId: String, targetAccountId: String) {
         viewModelScope.launch(ioDispatcher) {
             accountRepository?.mergeAccounts(sourceAccountId, targetAccountId)
+        }
+    }
+
+    fun exportLedgerCsv(uri: Uri) {
+        runLocalBackupAction(
+            busyError = "Export is unavailable while sync or another local operation is active.",
+            failurePrefix = "Could not export CSV."
+        ) { repo, docIo ->
+            val result = repo.exportCsv()
+            docIo.writeUtf8(uri, result.csvContent)
+            val txLabel = if (result.transactionCount == 1) "transaction" else "transactions"
+            "Exported ${result.transactionCount} $txLabel to CSV."
+        }
+    }
+
+    fun exportLedgerJsonBackup(uri: Uri) {
+        runLocalBackupAction(
+            busyError = "Backup is unavailable while sync or another local operation is active.",
+            failurePrefix = "Could not save local backup."
+        ) { repo, docIo ->
+            val result = repo.exportJsonBackup()
+            docIo.writeUtf8(uri, result.jsonContent)
+            val txLabel = if (result.transactionCount == 1) "transaction" else "transactions"
+            val acctLabel = if (result.accountCount == 1) "account" else "accounts"
+            "Saved backup (${result.transactionCount} $txLabel, ${result.accountCount} $acctLabel). Raw alerts excluded."
+        }
+    }
+
+    fun restoreLedgerJsonBackup(uri: Uri) {
+        runLocalBackupAction(
+            busyError = "Restore is unavailable while sync or another local operation is active.",
+            failurePrefix = "Backup restore failed. Existing data was not changed."
+        ) { repo, docIo ->
+            val rawJson = docIo.readUtf8(uri)
+            val result = repo.restoreJsonBackup(rawJson)
+            val txLabel = if (result.transactionsImported == 1) "transaction" else "transactions"
+            val acctLabel = if (result.accountsImported == 1) "account" else "accounts"
+            if (result.transactionsSkipped > 0 || result.accountsSkipped > 0) {
+                "Restored ${result.transactionsImported} $txLabel, ${result.accountsImported} $acctLabel " +
+                    "(${result.transactionsSkipped} duplicate transactions skipped)."
+            } else {
+                "Restored ${result.transactionsImported} $txLabel and ${result.accountsImported} $acctLabel."
+            }
+        }
+    }
+
+    fun clearBackupFeedback() {
+        _state.value = _state.value.copy(
+            backupStatusMessage = null,
+            backupErrorMessage = null
+        )
+    }
+
+    private fun runLocalBackupAction(
+        busyError: String,
+        failurePrefix: String,
+        action: suspend (LedgerBackupRepository, LocalDocumentIo) -> String
+    ) {
+        if (backupJob?.isActive == true) return
+        if (!_state.value.canExportOrRestoreBackup) {
+            _state.value = _state.value.copy(
+                backupStatusMessage = null,
+                backupErrorMessage = busyError
+            )
+            return
+        }
+        val repo = ledgerBackupRepository ?: run {
+            _state.value = _state.value.copy(
+                backupStatusMessage = null,
+                backupErrorMessage = "Local backup storage is unavailable."
+            )
+            return
+        }
+        val docIo = localDocumentIo ?: ContentResolverLocalDocumentIo(context)
+        backupJob = viewModelScope.launch {
+            val flowLease = appFlowCoordinator.tryEnter(SlmRuntimeOwner.SETTINGS_MANUAL)
+            if (flowLease == null) {
+                _state.value = _state.value.copy(
+                    backupStatusMessage = null,
+                    backupErrorMessage = busyError
+                )
+                return@launch
+            }
+            _state.value = _state.value.copy(
+                backupOperationRunning = true,
+                backupStatusMessage = null,
+                backupErrorMessage = null
+            )
+            try {
+                val status = withContext(ioDispatcher) {
+                    action(repo, docIo)
+                }
+                _state.value = _state.value.copy(
+                    backupStatusMessage = status,
+                    backupErrorMessage = null
+                )
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: LedgerBackupException) {
+                _state.value = _state.value.copy(
+                    backupStatusMessage = null,
+                    backupErrorMessage = error.message ?: failurePrefix
+                )
+            } catch (_: Exception) {
+                _state.value = _state.value.copy(
+                    backupStatusMessage = null,
+                    backupErrorMessage = failurePrefix
+                )
+            } finally {
+                withContext(NonCancellable) {
+                    flowLease.release()
+                }
+                _state.value = _state.value.copy(backupOperationRunning = false)
+            }
         }
     }
 

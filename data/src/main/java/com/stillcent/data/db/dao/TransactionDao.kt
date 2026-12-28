@@ -26,6 +26,9 @@ interface TransactionDao {
     @Query("SELECT * FROM transactions ORDER BY date DESC")
     fun getAllByDateDesc(): Flow<List<TransactionEntity>>
 
+    @Query("SELECT * FROM transactions ORDER BY date DESC, id ASC")
+    suspend fun getAllOnce(): List<TransactionEntity>
+
     @Query("SELECT * FROM transactions WHERE date >= :startMs AND date <= :endMs ORDER BY date DESC")
     fun getByDateRange(startMs: Long, endMs: Long): Flow<List<TransactionEntity>>
 
