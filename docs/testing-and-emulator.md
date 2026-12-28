@@ -21,11 +21,11 @@ Keep verification claims strictly separated:
 
 | Module | Unit Tests (`src/test`) | Instrumented Tests (`src/androidTest`) |
 | :--- | :--- | :--- |
-| `:app` | ViewModels (`Onboarding`, `Review`, `Transactions`, `Settings`), `AlertPipelineV2VerificationTest`, Home/Setup card presentation & multi-currency heatmap, manual entry & grounded editor, manual sync state & privacy scrubbing, model upgrade policy, local erase boundary & recovery, flow coordination | Compose tests (`DirectionBThemeComposeTest`, `Phase2ShellAndInspectorComposeTest`, `HomeHeatmapComposeTest`, `Phase4TimelineAndEditorComposeTest`, `EvidenceSelectionComposeTest`, `ReviewAndHomeUpgradeComposeUiTest`, `SettingsScreenComposeUiTest`, `SmsProcessingComposeUiTest`), `NonThinkingModelAndroidTest` |
+| `:app` | ViewModels (`Onboarding`, `Review`, `Transactions`, `Settings`, `SettingsBackupViewModelTest`), `AlertPipelineV2VerificationTest`, Home/Setup card presentation & multi-currency heatmap, manual entry & grounded editor, manual sync state & privacy scrubbing, model upgrade policy, local erase boundary & recovery, flow coordination | Compose tests (`DirectionBThemeComposeTest`, `Phase2ShellAndInspectorComposeTest`, `HomeHeatmapComposeTest`, `Phase4TimelineAndEditorComposeTest`, `EvidenceSelectionComposeTest`, `ReviewAndHomeUpgradeComposeUiTest`, `SettingsScreenComposeUiTest`, `SmsProcessingComposeUiTest`), `NonThinkingModelAndroidTest` |
 | `:pipeline` | `SmsContractAssets` & `CurrencyProfileRegistry`, `SmsPrefilter` (75 golden vectors, `stillcent.alert-prefilter/2`), `StructuralSmsAnalyzer`, `SmsExtractorValidator`, `DefaultSmsProcessingCoordinator`, `PipelineService`, `SmsWorkSchedulerImpl`, `SmsParserWorkerPolicy`, `AlertSourcePreferences`, automatic processing modes & notifications | `PackagedSmsContractTest` (verifies packaged APK LF assets and SHA-256 digests), `SmsPrefilterAndroidTest` |
 | `:notifications` | `FinancialNotificationListenerServiceTest` (channel filtering, monitored apps, payload extraction, update debouncing) | — |
 | `:inference` | `LlamaEngine`, `DirectCandidateSelector` + `NonThinkingOutputGuard`, `SlmRuntimeCoordinator`, `ModelDownloader`, `ParallelRangeDownloader` | `ModelDownloaderAndroidFilesystemTest` |
-| `:data` | Room migrations (`v1 -> v10`), `CurrencyScaleRegistryTest`, `CrossSourceMergerAndTombstoneTest`, `TransactionDao`, `AccountDao`, `AccountRepository`, `TransactionRepository`, `ProcessingConfigurationRepository`, `GroundedAccountResolver`, `SmsReviewGrounding`, `SmsReviewRepository`, `SmsAutomaticPersistence`, `SmsIngestionRepository`, `SmsSourceIdentity`, `SmsDatabaseKeyProvider` | `SmsProcessingRecoveryDeviceTest` (encrypted SQLCipher reopen, atomic persistence, tombstones, recovery) |
+| `:data` | Room migrations (`v1 -> v10`), `CurrencyScaleRegistryTest`, `LedgerExportAndBackupCodecTest`, `LedgerBackupRepositoryTest`, `CrossSourceMergerAndTombstoneTest`, `TransactionDao`, `AccountDao`, `AccountRepository`, `TransactionRepository`, `ProcessingConfigurationRepository`, `GroundedAccountResolver`, `SmsReviewGrounding`, `SmsReviewRepository`, `SmsAutomaticPersistence`, `SmsIngestionRepository`, `SmsSourceIdentity`, `SmsDatabaseKeyProvider` | `SmsProcessingRecoveryDeviceTest` (encrypted SQLCipher reopen, atomic persistence, tombstones, recovery) |
 | `:sms` | `SmsReader`, `SmsRepository`, `SmsReceiver` | — |
 | `:hardware` | `DeviceCapabilities`, `SlmSelector` | — |
 
@@ -103,6 +103,20 @@ adb shell am start -n com.stillcent.debug/com.stillcent.MainActivity
 
    Without `--dataset`, the script looks for a sibling
    `../stillcent-intelligence/DATA/extraction_ds.jsonl` checkout.
+
+### Local Export & Backup Verification (Manual Emulator Check)
+
+1. Open **Settings → PRIVACY & DATA → Export & Backup** in both **Paper Light**
+   and **Carbon Dark** themes and verify `Export CSV`, `Export JSON`, and
+   `Restore JSON Backup` render cleanly and disable while sync is active.
+2. Export a `.csv` via SAF (`ACTION_CREATE_DOCUMENT`) with synthetic
+   multi-currency transactions and verify RFC 4180 escaping, exact minor-unit
+   decimals, and absence of raw alert bodies.
+3. Export a `.json` backup (`stillcent.ledger-backup/1`,
+   `includes_raw_alerts: false`), restore it on a clean DB (and re-restore to
+   confirm idempotent duplicate skipping), and verify corrupt or
+   unsupported-version JSON files fail closed without altering existing Room
+   rows.
 
 ### Useful `adb` Debugging Commands
 
