@@ -232,7 +232,8 @@ Plain `Settings` title (no buzzword subtitles) grouped cleanly into 6 consumer s
    - *iOS:* `Apple Foundation Models` availability status + `Strict span coordinate check` switch.
 5. **`PRIVACY & DATA`**:
    - Plain-English storage summary (*"Your transactions and original alerts are encrypted and stored only on this phone. Non-transaction messages are discarded after processing. No cloud sync or tracking."*).
-   - Destructive **`Erase All Local Data`** button (`vermilion` text & border on `vermilionSoft` fill), safely disabled while model/import work runs.
+   - **Export & Backup** block (`Export CSV`, `Export JSON`, `Restore JSON Backup`): 100% offline local file export/restore via native document pickers (Android SAF `ACTION_CREATE_DOCUMENT` / `ACTION_OPEN_DOCUMENT`; iOS `fileExporter` / `fileImporter`), excluding raw alert bodies by default, using exact minor-unit decimal formatting, failing closed on corrupt/unsupported backups without mutating existing data, and disabled while active sync or local erase is running.
+   - Destructive **`Erase All Local Data`** button (`vermilion` text & border on `vermilionSoft` fill), safely disabled while model/import/backup work runs.
 6. **`ADVANCED`**:
    - *Android:* Single navigation row **`Diagnostics & Processing ›`** pushing the dedicated `DiagnosticsScreen` (`settings/diagnostics`, keeping the Settings tab highlighted) containing:
      - `SLM PROCESSING`: `Use GBNF grammar` + `Strict span coordinate check`.

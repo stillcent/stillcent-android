@@ -18,7 +18,7 @@ offline, encrypted, grounded multi-channel financial alert processing pipeline
   │                   NonThinkingOutputGuard, ModelDownloader / ParallelRangeDownloader
   ├── :data           AppDatabase (Room v10 + SQLCipher AES-256), migrations v1–v10, DAOs,
   │                   SmsProcessingStore, SmsReviewRepository, GroundedAccountResolver,
-  │                   CrossSourceMerger, CurrencyScaleRegistry
+  │                   CrossSourceMerger, CurrencyScaleRegistry, LedgerBackupRepository
   ├── :sms            SmsReceiver (BroadcastReceiver), SmsReader (ContentProvider), SmsRepository
   └── :hardware       DeviceCapabilities profiler, SlmSelector, active tier resolution
 ```
@@ -157,6 +157,30 @@ Canonical contract files are owned by
   serialized consistency boundary. When Instant mode is enabled, raw alert
   evidence is admitted into the encrypted Room outbox and WorkManager receives
   **only** the opaque `candidate_key`.
+- **Local Ledger Export & Backup/Restore (`stillcent.ledger-backup/1`)**:
+  Because `android:allowBackup="false"` intentionally prevents cloud backups,
+  **Settings → Privacy & Data → Export & Backup** provides 100% offline local
+  portability via Android Storage Access Framework (`ACTION_CREATE_DOCUMENT` /
+  `ACTION_OPEN_DOCUMENT`) with zero extra storage permissions:
+  - **CSV Export (`LedgerCsvExporter` + `ExactMinorUnitDecimalFormatter`)**:
+    Exports posted transactions with RFC 4180 escaping (`\r\n` line endings)
+    and exact decimal amounts formatted purely from 64-bit integer minor units
+    (zero `Double`/`Float` money math across 0-, 2-, and 3-decimal currencies).
+    Raw alert bodies are excluded.
+  - **JSON Backup & Restore (`LedgerBackupCodec` + `LedgerBackupRepository`)**:
+    Exports accounts, account aliases, and posted transactions under versioned
+    schema `stillcent.ledger-backup/1` (`schema_version = 1`,
+    `includes_raw_alerts = false` by default). Restore strictly validates JSON
+    types, schema/version, currency scales, duplicate IDs, and account
+    references **before** opening a database transaction, then applies merges
+    atomically inside `AppDatabase.withTransaction` with duplicate-safe,
+    idempotent semantics (`insertIgnore` + source identity checks). Corrupt or
+    unsupported files fail closed without mutating existing SQLCipher Room
+    data, and error messages never echo financial values.
+  - **Consistency boundary**: Export and restore actions are disabled while
+    active sync, runtime work, or local erase is running
+    (`SettingsUiState.canExportOrRestoreBackup`) and acquire a
+    `SlmAppFlowCoordinator` lease (`SETTINGS_MANUAL`).
 - **Confirmed local financial erase**: Settings exposes a confirmed erase flow
   (`runLocalFinancialEraseCriticalSection` + `LocalFinancialEraseRecovery`) that
   persists an erase marker, bumps the process-wide deletion epoch in

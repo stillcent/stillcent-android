@@ -68,7 +68,14 @@ with complete authority over its code and design.
      senders, or financial fields.
    - Financial evidence remains encrypted in SQLCipher Room (`allowBackup="false"`,
      Keystore-backed key initialization fails closed). Never log private SMS
-     text, model output, or secrets.
+     text, model output, financial amounts/counterparties, exported payloads, or
+     secrets.
+   - Local CSV/JSON export and backup/restore (`stillcent.ledger-backup/1` under
+     **Settings → Privacy & Data → Export & Backup**) remain 100% offline via
+     Android SAF, exclude raw alert bodies by default, format amounts from exact
+     64-bit integer minor units, disable actions while sync is active, and fail
+     closed without mutating existing SQLCipher Room data on corrupt or
+     unsupported files.
    - All tests and developer fixtures must be 100% synthetic (zero real SMS,
      phone numbers, account numbers, or personal file paths).
 4. **Review and live processing transparency**:

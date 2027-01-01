@@ -2,6 +2,13 @@
 
 All notable changes to StillCent are recorded here by Release Please.
 
+## [2.1.0](https://github.com/stillcent/stillcent-android/compare/v2.0.0...v2.1.0) (2026-12-28)
+
+
+### Features
+
+* add local CSV/JSON ledger export and backup/restore ([#81](https://github.com/stillcent/stillcent-android/issues/81)) ([143794a](https://github.com/stillcent/stillcent-android/commit/143794a6bb19931b058ff2663c2e9e3069a83149))
+
 ## [2.0.0](https://github.com/stillcent/stillcent-android/compare/v1.3.0...v2.0.0) (2026-12-22)
 
 

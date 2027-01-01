@@ -90,6 +90,7 @@ import com.stillcent.ui.theme.AppTypography
 import com.stillcent.ui.theme.AppearanceMode
 import com.stillcent.ui.theme.DirectionBRadii
 import com.stillcent.ui.theme.StillCentTheme
+import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -117,6 +118,27 @@ fun SettingsScreen(
         ActivityResultContracts.RequestPermission()
     ) {
         viewModel.refreshPermissionHealth()
+    }
+    val exportCsvLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/csv")
+    ) { uri ->
+        if (uri != null) {
+            viewModel.exportLedgerCsv(uri)
+        }
+    }
+    val exportJsonBackupLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            viewModel.exportLedgerJsonBackup(uri)
+        }
+    }
+    val restoreJsonBackupLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            viewModel.restoreLedgerJsonBackup(uri)
+        }
     }
 
     DisposableEffect(lifecycleOwner) {
@@ -176,6 +198,19 @@ fun SettingsScreen(
         onStartRecommendedUpgrade = viewModel::startRecommendedModelUpgrade,
         onCancelRecommendedUpgrade = viewModel::cancelRecommendedModelUpgrade,
         onRequestErase = { showEraseConfirmation = true },
+        onExportCsv = {
+            val stamp = LocalDate.now().format(DateTimeFormatter.ISO_LOCAL_DATE)
+            exportCsvLauncher.launch("stillcent-ledger-$stamp.csv")
+        },
+        onExportJsonBackup = {
+            val stamp = LocalDate.now().format(DateTimeFormatter.ISO_LOCAL_DATE)
+            exportJsonBackupLauncher.launch("stillcent-backup-$stamp.json")
+        },
+        onRestoreJsonBackup = {
+            restoreJsonBackupLauncher.launch(
+                arrayOf("application/json", "text/plain", "application/octet-stream")
+            )
+        },
         onAppNotificationsCaptureChange = viewModel::setAppNotificationsEnabled,
         onBankSmsEnabledChange = viewModel::setBankSmsEnabled,
         onImportPastSms = viewModel::startPastSmsImport,
@@ -277,6 +312,9 @@ internal fun SettingsScreenContent(
     onStartRecommendedUpgrade: () -> Unit = {},
     onCancelRecommendedUpgrade: () -> Unit = {},
     onRequestErase: () -> Unit = {},
+    onExportCsv: () -> Unit = {},
+    onExportJsonBackup: () -> Unit = {},
+    onRestoreJsonBackup: () -> Unit = {},
     onAppNotificationsCaptureChange: (Boolean) -> Unit = {},
     onBankSmsEnabledChange: (Boolean) -> Unit = {},
     onImportPastSms: () -> Unit = {},
@@ -375,6 +413,9 @@ internal fun SettingsScreenContent(
         // 5. PRIVACY & DATA
         PrivacyAndDataGroup(
             state = state,
+            onExportCsv = onExportCsv,
+            onExportJsonBackup = onExportJsonBackup,
+            onRestoreJsonBackup = onRestoreJsonBackup,
             onErase = onRequestErase
         )
 
@@ -1476,6 +1517,9 @@ private fun RecommendedModelUpgradeSection(
 @Composable
 private fun PrivacyAndDataGroup(
     state: SettingsUiState,
+    onExportCsv: () -> Unit,
+    onExportJsonBackup: () -> Unit,
+    onRestoreJsonBackup: () -> Unit,
     onErase: () -> Unit
 ) {
     val colors = StillCentTheme.colors
@@ -1493,6 +1537,110 @@ private fun PrivacyAndDataGroup(
                 color = colors.inkPrimary,
                 style = MaterialTheme.typography.bodySmall.copy(lineHeight = 18.sp)
             )
+        }
+
+        HorizontalDivider(thickness = DirectionBRadii.hairline, color = colors.rule)
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp)
+                .testTag("settings-export-backup-section"),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = "Export & Backup",
+                    color = colors.inkPrimary,
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                )
+                Text(
+                    text = "Save a local CSV spreadsheet or versioned JSON backup on this phone. Raw alert bodies are excluded.",
+                    color = colors.inkMuted,
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        fontSize = 11.sp,
+                        lineHeight = 16.sp
+                    )
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                DirectionBSecondaryButton(
+                    label = "Export CSV",
+                    enabled = state.canExportOrRestoreBackup,
+                    onClick = onExportCsv,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("settings-export-csv-button")
+                )
+                DirectionBSecondaryButton(
+                    label = "Export JSON",
+                    enabled = state.canExportOrRestoreBackup,
+                    onClick = onExportJsonBackup,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("settings-export-json-button")
+                )
+            }
+
+            DirectionBSecondaryButton(
+                label = "Restore JSON Backup",
+                enabled = state.canExportOrRestoreBackup,
+                onClick = onRestoreJsonBackup,
+                modifier = Modifier.testTag("settings-restore-json-button")
+            )
+
+            if (state.backupOperationRunning) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.testTag("settings-backup-progress")
+                ) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(14.dp),
+                        strokeWidth = 2.dp,
+                        color = colors.vermilion
+                    )
+                    Text(
+                        text = "Working on local file...",
+                        color = colors.inkMuted,
+                        style = AppTypography.timestamp
+                    )
+                }
+            }
+
+            if (!state.canExportOrRestoreBackup && !state.backupOperationRunning) {
+                Text(
+                    text = "Export and restore are available once active sync finishes.",
+                    color = colors.inkMuted,
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
+                    modifier = Modifier.testTag("settings-backup-busy-hint")
+                )
+            }
+
+            state.backupStatusMessage?.let { status ->
+                Text(
+                    text = status,
+                    color = colors.green,
+                    style = AppTypography.monoBody.copy(fontSize = 11.sp),
+                    modifier = Modifier.testTag("settings-backup-status")
+                )
+            }
+
+            state.backupErrorMessage?.let { error ->
+                Text(
+                    text = error,
+                    color = colors.vermilion,
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
+                    modifier = Modifier.testTag("settings-backup-error")
+                )
+            }
         }
 
         HorizontalDivider(thickness = DirectionBRadii.hairline, color = colors.rule)
